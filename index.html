@@ -22,8 +22,6 @@
       --muted: #9aa0a6;
       --accent: #a8c7fa;
       --accent-soft: rgba(168, 199, 250, 0.14);
-      --wave-1: rgba(140, 192, 255, 0.22);
-      --wave-2: rgba(192, 222, 255, 0.14);
       --code-bg: #0e0e0f;
       --danger: #f28b82;
       --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
@@ -42,8 +40,6 @@
       --muted: #5f6368;
       --accent: #1a73e8;
       --accent-soft: rgba(26, 115, 232, 0.1);
-      --wave-1: rgba(120, 178, 255, 0.26);
-      --wave-2: rgba(186, 217, 255, 0.22);
       --code-bg: #1e1f20;
       --danger: #d93025;
       --shadow: 0 6px 22px rgba(0, 0, 0, 0.08);
@@ -146,9 +142,7 @@
     }
 
     /* Soft Pale Blue Ambient Wave */
-    .wave-bg {
-      position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
-    }
+    .wave-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
     .wave-svg {
       position: absolute; bottom: -20px; left: -10%; width: 120%; height: 340px;
       opacity: 0.95; animation: waveFloat 9s ease-in-out infinite alternate;
@@ -180,13 +174,8 @@
 
     .chat-scroll { flex: 1; overflow-y: auto; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 26px; }
 
-    .welcome {
-      max-width: 720px; width: 100%; margin: auto;
-      display: flex; flex-direction: column; gap: 24px; padding-bottom: 24px;
-    }
-    .welcome-greeting {
-      display: flex; flex-direction: column; gap: 8px;
-    }
+    .welcome { max-width: 720px; width: 100%; margin: auto; display: flex; flex-direction: column; gap: 24px; padding-bottom: 24px; }
+    .welcome-greeting { display: flex; flex-direction: column; gap: 8px; }
     .welcome h1 {
       font-size: clamp(2.1rem, 4.8vw, 3.1rem); font-weight: 500; line-height: 1.15; letter-spacing: -0.03em;
       background: linear-gradient(100deg, #9ac6ff 0%, #d4e8ff 45%, #7fb2ff 100%);
@@ -205,8 +194,7 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; min-height: 102px;
       text-align: left; color: var(--text); font-family: inherit; cursor: pointer;
       display: flex; flex-direction: column; justify-content: space-between; font-size: 0.92rem; font-weight: 500;
-      backdrop-filter: blur(8px);
-      transition: background 0.15s ease, border-color 0.15s ease;
+      backdrop-filter: blur(8px); transition: background 0.15s ease, border-color 0.15s ease;
     }
     .starter-card:hover { background: var(--surface-hover); border-color: var(--accent); }
     .starter-card span { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
@@ -307,7 +295,7 @@
     <form class="name-card" id="nameForm">
       <div class="brand"><span class="spark"></span><span>Nova</span></div>
       <h2>Welcome! What's your name?</h2>
-      <p>Enter your name so Nova can personalize your greeting and chats.</p>
+      <p>Your name only shows on your interface greeting and sidebar—Nova won't use it in replies.</p>
       <input id="nameInput" type="text" maxlength="40" placeholder="Enter your name..." autocomplete="given-name" required />
       <div class="name-card-actions">
         <button class="mini-btn" id="cancelNameBtn" type="button" style="display:none;">Cancel</button>
@@ -675,14 +663,13 @@
         .map(x => ({ role: x.role, content: x.content }));
 
       const last = messages[messages.length - 1];
-      const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
+      const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Do not address the user by name in replies. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
 
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal,
         body: JSON.stringify({
-          userName,
           message: last ? last.content : "",
           messages: cleanMessages,
           history: cleanMessages,
