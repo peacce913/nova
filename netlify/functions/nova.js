@@ -6,11 +6,6 @@ const DEFAULT_SYSTEM_INSTRUCTION = [
 ].join(" ");
 
 const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
-const IMAGE_MODELS = [
-  process.env.GEMINI_IMAGE_MODEL,
-  "gemini-3.1-flash-image-preview",
-  "gemini-2.5-flash-image"
-].filter(Boolean);
 
 function jsonResponse(statusCode, payload) {
   return {
@@ -57,15 +52,14 @@ function normalizeContents(body) {
     }
 
     const lastEntry = contents[contents.length - 1];
-    if (
+    const alreadyLast =
       lastEntry &&
       lastEntry.role === "user" &&
       !attached &&
       lastEntry.parts.length === 1 &&
-      lastEntry.parts[0].text === lastMessage
-    ) {
-      // Already included as the last user turn
-    } else {
+      lastEntry.parts[0].text === lastMessage;
+
+    if (!alreadyLast) {
       contents.push({ role: "user", parts });
     }
   }
@@ -73,43 +67,14 @@ function normalizeContents(body) {
   return contents;
 }
 
-function extractParts(data) {
+function extractText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return { text: "", imageUrl: null };
-
-  let text = "";
-  let imageUrl = null;
-
-  for (const part of parts) {
-    if (!part || part.thought) continue;
-    if (typeof part.text === "string") {
-      text += part.text;
-    }
-    const inline = part.inlineData || part.inline_data;
-    if (!imageUrl && inline && typeof inline.data === "string") {
-      const mime = inline.mimeType || inline.mime_type || "image/png";
-      imageUrl = `data:${mime};base64,${inline.data}`;
-    }
-  }
-
-  return { text: text.trim(), imageUrl };
-}
-
-async function callGemini(model, apiKey, payload) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data?.error?.message || `Gemini request failed (${res.status})`;
-    const err = new Error(msg);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
+  if (!Array.isArray(parts)) return "";
+  return parts
+    .filter((p) => p && !p.thought && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("")
+    .trim();
 }
 
 exports.handler = async (event) => {
@@ -132,64 +97,44 @@ exports.handler = async (event) => {
     return jsonResponse(400, { error: "Invalid JSON body" });
   }
 
-  const systemInstructionText =
-    (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) ||
-    (typeof body.persona === "string" && body.persona.trim()) ||
-    DEFAULT_SYSTEM_INSTRUCTION;
-
-  // Image generation branch
-  if (body.action === "generate_image") {
-    const prompt = String(body.prompt || body.message || "").trim();
-    if (!prompt) {
-      return jsonResponse(400, { error: "Please enter a prompt to create an image." });
-    }
-
-    let lastErr = null;
-    for (const model of IMAGE_MODELS) {
-      try {
-        const data = await callGemini(model, apiKey, {
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"]
-          }
-        });
-        const { text, imageUrl } = extractParts(data);
-        if (imageUrl) {
-          return jsonResponse(200, {
-            reply: text || "Here is your generated image ✨",
-            imageUrl,
-            modelUsed: model
-          });
-        }
-        lastErr = new Error(text || "No image returned by model.");
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-
-    return jsonResponse(502, {
-      error: `Image generation failed: ${lastErr ? lastErr.message : "Unknown error"}`
-    });
-  }
-
-  // Standard chat + optional vision branch
   const contents = normalizeContents(body);
   if (!contents.length) {
     return jsonResponse(400, { error: "Message is required." });
   }
 
+  const baseInstruction =
+    (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) ||
+    (typeof body.persona === "string" && body.persona.trim()) ||
+    DEFAULT_SYSTEM_INSTRUCTION;
+
+  const userName = typeof body.userName === "string" ? body.userName.trim().slice(0, 40) : "";
+  const systemInstructionText = userName
+    ? `${baseInstruction} The user's name is ${userName}. Address them naturally when appropriate.`
+    : baseInstruction;
+
   try {
-    const data = await callGemini(CHAT_MODEL, apiKey, {
-      systemInstruction: { parts: [{ text: systemInstructionText }] },
-      contents
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CHAT_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstructionText }] },
+        contents
+      })
     });
-    const { text, imageUrl } = extractParts(data);
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || `Gemini request failed (${res.status})`;
+      return jsonResponse(res.status, { error: msg });
+    }
+
+    const reply = extractText(data);
     return jsonResponse(200, {
-      reply: text || "No response text returned.",
-      imageUrl,
+      reply: reply || "No response text returned.",
       modelUsed: CHAT_MODEL
     });
   } catch (err) {
-    return jsonResponse(err.status || 500, { error: err.message || "Failed to reach Gemini." });
+    return jsonResponse(500, { error: err.message || "Failed to reach Gemini." });
   }
 };
