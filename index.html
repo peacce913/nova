@@ -45,7 +45,7 @@
       --shadow: 0 6px 22px rgba(0, 0, 0, 0.08);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: "Google Sans Flex", "Google Sans", "Plus Jakarta Sans", "Helvetica Neue", system-ui, -apple-system, sans-serif;
@@ -803,17 +803,37 @@
       renderChat();
     }
 
+    function isPlaceholderMessage(msg) {
+      if (!msg || typeof msg.content !== "string") return true;
+      const c = msg.content.trim();
+      if (!c) return true;
+      if (msg.role === "assistant") {
+        if (c === "Thinking..." || c === "Regenerating..." || c === "Generation stopped.") return true;
+        if (c.startsWith("Couldn't reach Nova:") || c.startsWith("Error:")) return true;
+      }
+      return false;
+    }
+
     async function callNova(messages, signal) {
+      const cleanMessages = messages
+        .filter(x => !isPlaceholderMessage(x))
+        .slice(-20)
+        .map(x => ({ role: x.role, content: x.content }));
+
       const last = messages[messages.length - 1];
+      const baseInstruction = `${personaSelect.value} Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
+
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal,
         body: JSON.stringify({
-          message: last.content,
-          history: messages.slice(-12).map(x => ({ role: x.role, content: x.content })),
-          persona: personaSelect.value,
-          image: last.imageData || null
+          message: last ? last.content : "",
+          messages: cleanMessages,
+          history: cleanMessages,
+          systemInstruction: baseInstruction,
+          persona: baseInstruction,
+          image: last && last.imageData ? last.imageData : null
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -849,7 +869,7 @@
 
       try {
         const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
-        pending.content = data.reply || "No response text returned.";
+        pending.content = data.reply || data.text || "No response text returned.";
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError"
@@ -881,7 +901,7 @@
 
       try {
         const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
-        pending.content = data.reply || "No response text returned.";
+        pending.content = data.reply || data.text || "No response text returned.";
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError" ? "Generation stopped." : `Error: ${err.message}`;
