@@ -1,6 +1,7 @@
 const DEFAULT_SYSTEM_INSTRUCTION = [
   "You are Nova, a warm, clear, natural, and practical everyday AI assistant.",
   "Use relevant emojis naturally when they add clarity or warmth, without overdoing them.",
+  "Do not address the user by name in replies.",
   "Reply directly with ONLY your final message to the user.",
   "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options."
 ].join(" ");
@@ -95,6 +96,47 @@ exports.handler = async (event) => {
     body = JSON.parse(event.body || "{}");
   } catch {
     return jsonResponse(400, { error: "Invalid JSON body" });
+  }
+
+  if (body.action === "generate_title") {
+    const userMsg = String(body.userMessage || "").trim();
+    const aiMsg = String(body.assistantMessage || "").trim();
+    if (!userMsg && !aiMsg) {
+      return jsonResponse(400, { error: "Missing messages for title generation." });
+    }
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CHAT_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: "Generate a concise 2 to 5 word chat title for this conversation. Return ONLY the title with no quotes, no trailing punctuation, and no emojis."
+            }]
+          },
+          contents: [{
+            role: "user",
+            parts: [{ text: `User: ${userMsg.slice(0, 240)}\nAssistant: ${aiMsg.slice(0, 240)}` }]
+          }]
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return jsonResponse(res.status, { error: data?.error?.message || "Title generation failed." });
+      }
+
+      const rawTitle = extractText(data)
+        .replace(/^["'“”]+|["'“”]+$/g, "")
+        .replace(/[.!?]+$/g, "")
+        .trim();
+
+      return jsonResponse(200, { title: rawTitle.slice(0, 48) || "New chat" });
+    } catch (err) {
+      return jsonResponse(500, { error: err.message || "Failed to generate title." });
+    }
   }
 
   const contents = normalizeContents(body);
