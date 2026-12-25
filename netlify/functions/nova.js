@@ -1,7 +1,8 @@
 const DEFAULT_SYSTEM_INSTRUCTION = [
   "You are Nova, a warm, clear, natural, and practical everyday AI assistant.",
   "Reply directly with ONLY your final message to the user.",
-  "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options."
+  "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options.",
+  "Use relevant emojis naturally when they add clarity or warmth, without overdoing them."
 ].join(" ");
 
 function extractReplyText(data) {
