@@ -1,8 +1,3 @@
-Got it—remove `userName` from the backend prompt instruction so Nova only uses it for the greeting/sidebar UI, never inside replies.
-
-### Updated `netlify/functions/nova.js`
-
-```javascript
 const DEFAULT_SYSTEM_INSTRUCTION = [
   "You are Nova, a warm, clear, natural, and practical everyday AI assistant.",
   "Use relevant emojis naturally when they add clarity or warmth, without overdoing them.",
@@ -138,7 +133,3 @@ exports.handler = async (event) => {
     return jsonResponse(500, { error: err.message || "Failed to reach Gemini." });
   }
 };
-
-```
-
-In `index.html`, you don't even have to change the layout—just drop `userName` from the `JSON.stringify({...})` body inside `callNova` (or leave it out of the prompt payload) so it stays strictly in the welcome banner and sidebar footer.
