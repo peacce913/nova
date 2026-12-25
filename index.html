@@ -134,7 +134,7 @@
     .thread-row {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       border-radius: 999px;
       padding: 2px 6px 2px 10px;
       transition: background 0.12s ease;
@@ -158,18 +158,22 @@
       text-overflow: ellipsis;
     }
 
-    .del-btn {
+    .rename-btn, .del-btn {
       background: none;
       border: none;
       color: var(--muted);
       font-size: 0.8rem;
-      padding: 4px 6px;
+      padding: 4px 5px;
       border-radius: 999px;
       cursor: pointer;
       opacity: 0;
       transition: opacity 0.12s ease, color 0.12s ease;
     }
-    .thread-row:hover .del-btn, .thread-row.active .del-btn { opacity: 1; }
+    .thread-row:hover .rename-btn,
+    .thread-row.active .rename-btn,
+    .thread-row:hover .del-btn,
+    .thread-row.active .del-btn { opacity: 1; }
+    .rename-btn:hover { color: var(--accent); }
     .del-btn:hover { color: var(--danger); }
 
     .icon-btn {
@@ -212,7 +216,12 @@
       font-size: 1rem;
       color: var(--text-strong);
       letter-spacing: -0.01em;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 8px;
+      transition: background 0.15s ease;
     }
+    .header-title:hover { background: var(--surface-hover); }
 
     .header-right {
       display: flex;
@@ -540,7 +549,7 @@
       <header>
         <div class="header-left">
           <button class="icon-btn menu-btn" id="openSidebarBtn" type="button" title="Open menu">☰</button>
-          <span class="header-title" id="activeTitle">Nova</span>
+          <span class="header-title" id="activeTitle" title="Click to rename chat">Nova</span>
         </div>
         <div class="header-right">
           <select id="personaSelect" aria-label="Choose mode">
@@ -623,6 +632,18 @@
       return state.threads.find(t => t.id === state.activeId) || state.threads[0];
     }
 
+    function renameThread(thread) {
+      if (!thread) return;
+      const current = thread.title || "New chat";
+      const next = prompt("Rename chat:", current);
+      if (next === null) return;
+      const cleaned = next.trim();
+      if (!cleaned) return;
+      thread.title = cleaned.slice(0, 60);
+      saveState();
+      renderAll();
+    }
+
     function escapeHtml(s) {
       return s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     }
@@ -683,6 +704,16 @@
           closeSidebar();
         };
 
+        const ren = document.createElement("button");
+        ren.type = "button";
+        ren.className = "rename-btn";
+        ren.textContent = "✎";
+        ren.title = "Rename chat";
+        ren.onclick = (e) => {
+          e.stopPropagation();
+          renameThread(t);
+        };
+
         const del = document.createElement("button");
         del.type = "button";
         del.className = "del-btn";
@@ -701,7 +732,7 @@
           renderAll();
         };
 
-        row.append(btn, del);
+        row.append(btn, ren, del);
         threadsList.appendChild(row);
       });
     }
@@ -821,7 +852,7 @@
         .map(x => ({ role: x.role, content: x.content }));
 
       const last = messages[messages.length - 1];
-      const baseInstruction = `${personaSelect.value} Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
+      const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
 
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
@@ -927,6 +958,8 @@
 
     function openSidebar() { sidebar.classList.add("open"); backdrop.classList.add("show"); }
     function closeSidebar() { sidebar.classList.remove("open"); backdrop.classList.remove("show"); }
+
+    activeTitle.onclick = () => renameThread(getActiveThread());
 
     document.getElementById("newChatBtn").onclick = () => {
       const id = "t_" + Date.now();
