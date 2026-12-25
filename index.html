@@ -71,6 +71,10 @@
       transition: transform 0.22s ease;
     }
 
+    aside.collapsed {
+      display: none;
+    }
+
     .side-top {
       display: flex;
       align-items: center;
@@ -191,6 +195,7 @@
       transition: background 0.15s ease, color 0.15s ease;
     }
     .icon-btn:hover { background: var(--surface-hover); color: var(--text-strong); }
+    .icon-btn.active-mode { background: var(--accent-soft); color: var(--accent); }
 
     /* Main Workspace */
     .main {
@@ -210,6 +215,8 @@
     }
     .header-left { display: flex; align-items: center; gap: 10px; }
     .menu-btn { display: none; }
+    .reopen-btn { display: none; }
+    aside.collapsed ~ .main .reopen-btn { display: inline-flex; }
 
     .header-title {
       font-weight: 500;
@@ -352,6 +359,15 @@
 
     .ai-body { flex: 1; min-width: 0; }
 
+    .generated-img {
+      max-width: 100%;
+      width: 420px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      margin-top: 8px;
+      display: block;
+    }
+
     .inline-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.87em;
@@ -412,6 +428,7 @@
       font-size: 0.75rem;
       font-weight: 500;
       cursor: pointer;
+      text-decoration: none;
       transition: background 0.12s ease, color 0.12s ease;
     }
     .mini-btn:hover { background: var(--surface-hover); color: var(--text-strong); }
@@ -451,6 +468,20 @@
       transition: background 0.12s ease, color 0.12s ease;
     }
     .chip:hover { background: var(--surface); color: var(--text-strong); }
+
+    .mode-pill {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+    .mode-pill.show { display: inline-flex; }
 
     .staged-row {
       display: none;
@@ -524,8 +555,10 @@
     }
 
     @media (max-width: 820px) {
-      aside { position: fixed; top: 0; bottom: 0; left: 0; transform: translateX(-100%); }
+      aside { position: fixed; top: 0; bottom: 0; left: 0; transform: translateX(-100%); display: flex; }
       aside.open { transform: translateX(0); }
+      aside.collapsed { display: flex; }
+      aside.collapsed ~ .main .reopen-btn { display: none; }
       .backdrop.show { display: block; }
       .menu-btn { display: inline-flex; }
       .msg.user { max-width: 88%; }
@@ -549,6 +582,7 @@
       <header>
         <div class="header-left">
           <button class="icon-btn menu-btn" id="openSidebarBtn" type="button" title="Open menu">☰</button>
+          <button class="icon-btn reopen-btn" id="reopenSidebarBtn" type="button" title="Open sidebar">☰</button>
           <span class="header-title" id="activeTitle" title="Click to rename chat">Nova</span>
         </div>
         <div class="header-right">
@@ -566,10 +600,16 @@
 
       <div class="composer-area">
         <div class="chips-bar" id="chipsBar">
+          <button class="chip" type="button" data-action="image">Create image</button>
           <button class="chip" type="button" data-prompt="Summarize this into 3 crisp bullet points: ">Summarize</button>
           <button class="chip" type="button" data-prompt="Quiz me with 4 short practice questions on ">Quick quiz</button>
           <button class="chip" type="button" data-prompt="Write clean responsive HTML/CSS for ">UI snippet</button>
           <button class="chip" type="button" data-prompt="Plan my day around school, homework, and rest: ">Day plan</button>
+        </div>
+
+        <div class="mode-pill" id="imageModePill">
+          <span>Creating image</span>
+          <button class="mini-btn" id="exitImageModeBtn" type="button" style="color:inherit;padding:2px 6px;">✕</button>
         </div>
 
         <div class="staged-row" id="stagedRow">
@@ -581,6 +621,7 @@
         <form class="composer" id="composerForm">
           <input type="file" id="fileInput" accept="image/*" hidden />
           <button class="icon-btn" id="attachBtn" type="button" title="Attach image">＋</button>
+          <button class="icon-btn" id="imageModeBtn" type="button" title="Create image">🖼</button>
           <button class="icon-btn" id="voiceBtn" type="button" title="Voice input">🎙</button>
           <textarea id="promptInput" rows="1" placeholder="Ask Nova"></textarea>
           <button class="send-btn" id="sendBtn" type="submit">Send</button>
@@ -610,10 +651,14 @@
     const stagedRow = document.getElementById("stagedRow");
     const stagedImg = document.getElementById("stagedImg");
     const stagedName = document.getElementById("stagedName");
+    const imageModeBtn = document.getElementById("imageModeBtn");
+    const imageModePill = document.getElementById("imageModePill");
+    const exitImageModeBtn = document.getElementById("exitImageModeBtn");
 
     let state = loadState();
     let stagedImage = null;
     let activeController = null;
+    let imageMode = false;
 
     function loadState() {
       try {
@@ -630,6 +675,14 @@
 
     function getActiveThread() {
       return state.threads.find(t => t.id === state.activeId) || state.threads[0];
+    }
+
+    function setImageMode(enabled) {
+      imageMode = enabled;
+      imageModeBtn.classList.toggle("active-mode", enabled);
+      imageModePill.classList.toggle("show", enabled);
+      promptInput.placeholder = enabled ? "Describe the image to create..." : "Ask Nova";
+      if (enabled) promptInput.focus();
     }
 
     function renameThread(thread) {
@@ -701,7 +754,7 @@
           state.activeId = t.id;
           saveState();
           renderAll();
-          closeSidebar();
+          if (window.innerWidth <= 820) closeSidebar();
         };
 
         const ren = document.createElement("button");
@@ -744,8 +797,8 @@
 
       if (!thread.messages.length) {
         const starters = [
+          ["Create image", "Generate art from a text prompt", "__IMAGE__"],
           ["Study & prep", "Break down a topic and quiz me", "Break down percentages and fractions with 3 quick practice problems."],
-          ["Everyday plan", "Fast study + break schedule", "Give me a quick 45-minute study and break schedule."],
           ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."]
         ];
         chatScroll.innerHTML = `
@@ -763,7 +816,13 @@
           </div>
         `;
         chatScroll.querySelectorAll(".starter-card").forEach(card => {
-          card.onclick = () => sendMessage(card.dataset.prompt);
+          card.onclick = () => {
+            if (card.dataset.prompt === "__IMAGE__") {
+              setImageMode(true);
+            } else {
+              sendMessage(card.dataset.prompt);
+            }
+          };
         });
         return;
       }
@@ -782,11 +841,20 @@
 
           const body = document.createElement("div");
           body.className = "ai-body";
-          body.innerHTML = formatMarkdown(m.content);
+          body.innerHTML = formatMarkdown(m.content || "");
           body.querySelectorAll(".code-copy").forEach(btn => {
             const code = btn.closest(".code-block").querySelector("code").textContent;
             btn.onclick = () => copyText(code, btn);
           });
+
+          if (m.generatedImage) {
+            const img = document.createElement("img");
+            img.src = m.generatedImage;
+            img.className = "generated-img";
+            img.alt = "Generated image";
+            body.appendChild(img);
+          }
+
           msg.appendChild(body);
         } else {
           if (m.imageData) {
@@ -806,11 +874,20 @@
         const actions = document.createElement("div");
         actions.className = "msg-actions";
 
+        if (m.generatedImage) {
+          const dl = document.createElement("a");
+          dl.className = "mini-btn";
+          dl.href = m.generatedImage;
+          dl.download = "nova-image.png";
+          dl.textContent = "Download";
+          actions.appendChild(dl);
+        }
+
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className = "mini-btn";
         copyBtn.textContent = "Copy";
-        copyBtn.onclick = () => copyText(m.content, copyBtn);
+        copyBtn.onclick = () => copyText(m.content || "", copyBtn);
         actions.appendChild(copyBtn);
 
         if (m.role === "assistant" && idx === thread.messages.length - 1 && !activeController) {
@@ -839,13 +916,13 @@
       const c = msg.content.trim();
       if (!c) return true;
       if (msg.role === "assistant") {
-        if (c === "Thinking..." || c === "Regenerating..." || c === "Generation stopped.") return true;
+        if (c === "Thinking..." || c === "Creating image..." || c === "Regenerating..." || c === "Generation stopped.") return true;
         if (c.startsWith("Couldn't reach Nova:") || c.startsWith("Error:")) return true;
       }
       return false;
     }
 
-    async function callNova(messages, signal) {
+    async function callNova(messages, signal, isImageRequest = false) {
       const cleanMessages = messages
         .filter(x => !isPlaceholderMessage(x))
         .slice(-20)
@@ -854,18 +931,26 @@
       const last = messages[messages.length - 1];
       const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
 
+      const payload = isImageRequest
+        ? {
+            action: "generate_image",
+            prompt: last ? last.content : "",
+            message: last ? last.content : ""
+          }
+        : {
+            message: last ? last.content : "",
+            messages: cleanMessages,
+            history: cleanMessages,
+            systemInstruction: baseInstruction,
+            persona: baseInstruction,
+            image: last && last.imageData ? last.imageData : null
+          };
+
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal,
-        body: JSON.stringify({
-          message: last ? last.content : "",
-          messages: cleanMessages,
-          history: cleanMessages,
-          systemInstruction: baseInstruction,
-          persona: baseInstruction,
-          image: last && last.imageData ? last.imageData : null
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -876,20 +961,30 @@
       const trimmed = (text || "").trim();
       if ((!trimmed && !stagedImage) || activeController) return;
 
+      const isImg = imageMode || /^\/image\s+/i.test(trimmed);
+      const cleanPrompt = trimmed.replace(/^\/image\s+/i, "");
+
       const thread = getActiveThread();
       thread.messages.push({
         role: "user",
-        content: trimmed || "Describe this image.",
-        imageData: stagedImage ? stagedImage.dataUrl : null
+        content: cleanPrompt || "Describe this image.",
+        imageData: stagedImage ? stagedImage.dataUrl : null,
+        isImageRequest: isImg
       });
-      if (thread.title === "New chat" && trimmed) {
-        thread.title = trimmed.slice(0, 32);
+      if (thread.title === "New chat" && cleanPrompt) {
+        thread.title = cleanPrompt.slice(0, 32);
       }
       clearStagedImage();
+      setImageMode(false);
       promptInput.value = "";
       autoResize();
 
-      const pending = { role: "assistant", content: "Thinking...", modelUsed: "" };
+      const pending = {
+        role: "assistant",
+        content: isImg ? "Creating image..." : "Thinking...",
+        generatedImage: null,
+        modelUsed: ""
+      };
       thread.messages.push(pending);
       saveState();
       renderAll();
@@ -899,8 +994,14 @@
       sendBtn.classList.add("stop");
 
       try {
-        const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
-        pending.content = data.reply || data.text || "No response text returned.";
+        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isImg);
+        const imgOut = data.imageUrl || data.image || data.imageData || null;
+        if (imgOut) {
+          pending.generatedImage = imgOut;
+          pending.content = data.reply || "Here is your generated image:";
+        } else {
+          pending.content = data.reply || data.text || (isImg ? "Image backend didn't return an image yet—make sure nova.js handles action: 'generate_image'." : "No response text returned.");
+        }
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError"
@@ -921,7 +1022,14 @@
       if (thread.messages[thread.messages.length - 1].role === "assistant") {
         thread.messages.pop();
       }
-      const pending = { role: "assistant", content: "Regenerating...", modelUsed: "" };
+      const lastUser = thread.messages[thread.messages.length - 1];
+      const isImg = Boolean(lastUser && lastUser.isImageRequest);
+      const pending = {
+        role: "assistant",
+        content: isImg ? "Creating image..." : "Regenerating...",
+        generatedImage: null,
+        modelUsed: ""
+      };
       thread.messages.push(pending);
       saveState();
       renderAll();
@@ -931,8 +1039,14 @@
       sendBtn.classList.add("stop");
 
       try {
-        const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
-        pending.content = data.reply || data.text || "No response text returned.";
+        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isImg);
+        const imgOut = data.imageUrl || data.image || data.imageData || null;
+        if (imgOut) {
+          pending.generatedImage = imgOut;
+          pending.content = data.reply || "Here is your generated image:";
+        } else {
+          pending.content = data.reply || data.text || "No response text returned.";
+        }
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError" ? "Generation stopped." : `Error: ${err.message}`;
@@ -956,10 +1070,23 @@
       promptInput.style.height = Math.min(promptInput.scrollHeight, 160) + "px";
     }
 
-    function openSidebar() { sidebar.classList.add("open"); backdrop.classList.add("show"); }
-    function closeSidebar() { sidebar.classList.remove("open"); backdrop.classList.remove("show"); }
+    function openSidebar() {
+      sidebar.classList.remove("collapsed");
+      sidebar.classList.add("open");
+      backdrop.classList.add("show");
+    }
+
+    function closeSidebar() {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("show");
+      if (window.innerWidth > 820) {
+        sidebar.classList.add("collapsed");
+      }
+    }
 
     activeTitle.onclick = () => renameThread(getActiveThread());
+    imageModeBtn.onclick = () => setImageMode(!imageMode);
+    exitImageModeBtn.onclick = () => setImageMode(false);
 
     document.getElementById("newChatBtn").onclick = () => {
       const id = "t_" + Date.now();
@@ -967,7 +1094,7 @@
       state.activeId = id;
       saveState();
       renderAll();
-      closeSidebar();
+      if (window.innerWidth <= 820) closeSidebar();
     };
 
     document.getElementById("clearChatBtn").onclick = () => {
@@ -978,6 +1105,7 @@
     };
 
     document.getElementById("openSidebarBtn").onclick = openSidebar;
+    document.getElementById("reopenSidebarBtn").onclick = openSidebar;
     document.getElementById("closeSidebarBtn").onclick = closeSidebar;
     backdrop.onclick = closeSidebar;
 
@@ -1021,6 +1149,11 @@
     chipsBar.onclick = (e) => {
       const chip = e.target.closest(".chip");
       if (!chip) return;
+      if (chip.dataset.action === "image") {
+        setImageMode(true);
+        return;
+      }
+      setImageMode(false);
       promptInput.value = chip.dataset.prompt;
       promptInput.focus();
       autoResize();
