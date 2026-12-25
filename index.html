@@ -359,15 +359,6 @@
 
     .ai-body { flex: 1; min-width: 0; }
 
-    .generated-img {
-      max-width: 100%;
-      width: 420px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      margin-top: 8px;
-      display: block;
-    }
-
     .inline-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.87em;
@@ -600,7 +591,7 @@
 
       <div class="composer-area">
         <div class="chips-bar" id="chipsBar">
-          <button class="chip" type="button" data-action="image">Create image</button>
+          <button class="chip" type="button" data-action="image">Image prompt</button>
           <button class="chip" type="button" data-prompt="Summarize this into 3 crisp bullet points: ">Summarize</button>
           <button class="chip" type="button" data-prompt="Quiz me with 4 short practice questions on ">Quick quiz</button>
           <button class="chip" type="button" data-prompt="Write clean responsive HTML/CSS for ">UI snippet</button>
@@ -608,7 +599,7 @@
         </div>
 
         <div class="mode-pill" id="imageModePill">
-          <span>Creating image</span>
+          <span>Image prompt helper (copy into an image generator)</span>
           <button class="mini-btn" id="exitImageModeBtn" type="button" style="color:inherit;padding:2px 6px;">✕</button>
         </div>
 
@@ -621,7 +612,7 @@
         <form class="composer" id="composerForm">
           <input type="file" id="fileInput" accept="image/*" hidden />
           <button class="icon-btn" id="attachBtn" type="button" title="Attach image">＋</button>
-          <button class="icon-btn" id="imageModeBtn" type="button" title="Create image">🖼</button>
+          <button class="icon-btn" id="imageModeBtn" type="button" title="Image prompt helper">🖼</button>
           <button class="icon-btn" id="voiceBtn" type="button" title="Voice input">🎙</button>
           <textarea id="promptInput" rows="1" placeholder="Ask Nova"></textarea>
           <button class="send-btn" id="sendBtn" type="submit">Send</button>
@@ -658,7 +649,7 @@
     let state = loadState();
     let stagedImage = null;
     let activeController = null;
-    let imageMode = false;
+    let imagePromptMode = false;
 
     function loadState() {
       try {
@@ -677,11 +668,11 @@
       return state.threads.find(t => t.id === state.activeId) || state.threads[0];
     }
 
-    function setImageMode(enabled) {
-      imageMode = enabled;
+    function setImagePromptMode(enabled) {
+      imagePromptMode = enabled;
       imageModeBtn.classList.toggle("active-mode", enabled);
       imageModePill.classList.toggle("show", enabled);
-      promptInput.placeholder = enabled ? "Describe the image to create..." : "Ask Nova";
+      promptInput.placeholder = enabled ? "Describe the picture you want a prompt for..." : "Ask Nova";
       if (enabled) promptInput.focus();
     }
 
@@ -797,7 +788,7 @@
 
       if (!thread.messages.length) {
         const starters = [
-          ["Create image", "Generate art from a text prompt", "__IMAGE__"],
+          ["Image prompt", "Draft a detailed prompt for an image app", "__IMAGE__"],
           ["Study & prep", "Break down a topic and quiz me", "Break down percentages and fractions with 3 quick practice problems."],
           ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."]
         ];
@@ -818,7 +809,7 @@
         chatScroll.querySelectorAll(".starter-card").forEach(card => {
           card.onclick = () => {
             if (card.dataset.prompt === "__IMAGE__") {
-              setImageMode(true);
+              setImagePromptMode(true);
             } else {
               sendMessage(card.dataset.prompt);
             }
@@ -846,15 +837,6 @@
             const code = btn.closest(".code-block").querySelector("code").textContent;
             btn.onclick = () => copyText(code, btn);
           });
-
-          if (m.generatedImage) {
-            const img = document.createElement("img");
-            img.src = m.generatedImage;
-            img.className = "generated-img";
-            img.alt = "Generated image";
-            body.appendChild(img);
-          }
-
           msg.appendChild(body);
         } else {
           if (m.imageData) {
@@ -873,15 +855,6 @@
 
         const actions = document.createElement("div");
         actions.className = "msg-actions";
-
-        if (m.generatedImage) {
-          const dl = document.createElement("a");
-          dl.className = "mini-btn";
-          dl.href = m.generatedImage;
-          dl.download = "nova-image.png";
-          dl.textContent = "Download";
-          actions.appendChild(dl);
-        }
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
@@ -916,13 +889,13 @@
       const c = msg.content.trim();
       if (!c) return true;
       if (msg.role === "assistant") {
-        if (c === "Thinking..." || c === "Creating image..." || c === "Regenerating..." || c === "Generation stopped.") return true;
+        if (c === "Thinking..." || c === "Regenerating..." || c === "Generation stopped.") return true;
         if (c.startsWith("Couldn't reach Nova:") || c.startsWith("Error:")) return true;
       }
       return false;
     }
 
-    async function callNova(messages, signal, isImageRequest = false) {
+    async function callNova(messages, signal, isPromptHelper = false) {
       const cleanMessages = messages
         .filter(x => !isPlaceholderMessage(x))
         .slice(-20)
@@ -931,20 +904,18 @@
       const last = messages[messages.length - 1];
       const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
 
-      const payload = isImageRequest
-        ? {
-            action: "generate_image",
-            prompt: last ? last.content : "",
-            message: last ? last.content : ""
-          }
-        : {
-            message: last ? last.content : "",
-            messages: cleanMessages,
-            history: cleanMessages,
-            systemInstruction: baseInstruction,
-            persona: baseInstruction,
-            image: last && last.imageData ? last.imageData : null
-          };
+      const effectiveMessage = isPromptHelper && last
+        ? `Write a detailed, copy-ready AI image generation prompt (subject, lighting, camera angle, style, colors, and negative/avoid notes) for: ${last.content}`
+        : (last ? last.content : "");
+
+      const payload = {
+        message: effectiveMessage,
+        messages: cleanMessages,
+        history: cleanMessages,
+        systemInstruction: baseInstruction,
+        persona: baseInstruction,
+        image: last && last.imageData ? last.imageData : null
+      };
 
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
@@ -961,30 +932,25 @@
       const trimmed = (text || "").trim();
       if ((!trimmed && !stagedImage) || activeController) return;
 
-      const isImg = imageMode || /^\/image\s+/i.test(trimmed);
+      const isPromptHelper = imagePromptMode || /^\/image\s+/i.test(trimmed);
       const cleanPrompt = trimmed.replace(/^\/image\s+/i, "");
 
       const thread = getActiveThread();
       thread.messages.push({
         role: "user",
-        content: cleanPrompt || "Describe this image.",
+        content: isPromptHelper ? `Image prompt for: ${cleanPrompt || "an artwork"}` : (cleanPrompt || "Describe this image."),
         imageData: stagedImage ? stagedImage.dataUrl : null,
-        isImageRequest: isImg
+        isPromptHelper
       });
       if (thread.title === "New chat" && cleanPrompt) {
         thread.title = cleanPrompt.slice(0, 32);
       }
       clearStagedImage();
-      setImageMode(false);
+      setImagePromptMode(false);
       promptInput.value = "";
       autoResize();
 
-      const pending = {
-        role: "assistant",
-        content: isImg ? "Creating image..." : "Thinking...",
-        generatedImage: null,
-        modelUsed: ""
-      };
+      const pending = { role: "assistant", content: "Thinking...", modelUsed: "" };
       thread.messages.push(pending);
       saveState();
       renderAll();
@@ -994,14 +960,8 @@
       sendBtn.classList.add("stop");
 
       try {
-        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isImg);
-        const imgOut = data.imageUrl || data.image || data.imageData || null;
-        if (imgOut) {
-          pending.generatedImage = imgOut;
-          pending.content = data.reply || "Here is your generated image:";
-        } else {
-          pending.content = data.reply || data.text || (isImg ? "Image backend didn't return an image yet—make sure nova.js handles action: 'generate_image'." : "No response text returned.");
-        }
+        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isPromptHelper);
+        pending.content = data.reply || data.text || "No response text returned.";
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError"
@@ -1023,13 +983,8 @@
         thread.messages.pop();
       }
       const lastUser = thread.messages[thread.messages.length - 1];
-      const isImg = Boolean(lastUser && lastUser.isImageRequest);
-      const pending = {
-        role: "assistant",
-        content: isImg ? "Creating image..." : "Regenerating...",
-        generatedImage: null,
-        modelUsed: ""
-      };
+      const isPromptHelper = Boolean(lastUser && lastUser.isPromptHelper);
+      const pending = { role: "assistant", content: "Regenerating...", modelUsed: "" };
       thread.messages.push(pending);
       saveState();
       renderAll();
@@ -1039,14 +994,8 @@
       sendBtn.classList.add("stop");
 
       try {
-        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isImg);
-        const imgOut = data.imageUrl || data.image || data.imageData || null;
-        if (imgOut) {
-          pending.generatedImage = imgOut;
-          pending.content = data.reply || "Here is your generated image:";
-        } else {
-          pending.content = data.reply || data.text || "No response text returned.";
-        }
+        const data = await callNova(thread.messages.slice(0, -1), activeController.signal, isPromptHelper);
+        pending.content = data.reply || data.text || "No response text returned.";
         pending.modelUsed = data.modelUsed || "";
       } catch (err) {
         pending.content = err.name === "AbortError" ? "Generation stopped." : `Error: ${err.message}`;
@@ -1085,8 +1034,8 @@
     }
 
     activeTitle.onclick = () => renameThread(getActiveThread());
-    imageModeBtn.onclick = () => setImageMode(!imageMode);
-    exitImageModeBtn.onclick = () => setImageMode(false);
+    imageModeBtn.onclick = () => setImagePromptMode(!imagePromptMode);
+    exitImageModeBtn.onclick = () => setImagePromptMode(false);
 
     document.getElementById("newChatBtn").onclick = () => {
       const id = "t_" + Date.now();
@@ -1150,10 +1099,10 @@
       const chip = e.target.closest(".chip");
       if (!chip) return;
       if (chip.dataset.action === "image") {
-        setImageMode(true);
+        setImagePromptMode(true);
         return;
       }
-      setImageMode(false);
+      setImagePromptMode(false);
       promptInput.value = chip.dataset.prompt;
       promptInput.focus();
       autoResize();
