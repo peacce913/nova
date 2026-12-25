@@ -58,7 +58,6 @@
 
     .shell { display: flex; height: 100dvh; width: 100%; position: relative; }
 
-    /* Sidebar */
     aside {
       width: 268px;
       flex-shrink: 0;
@@ -135,13 +134,11 @@
     }
     .icon-btn:hover { background: var(--surface-hover); color: var(--text-strong); }
 
-    /* Main */
     .main {
       flex: 1; display: flex; flex-direction: column; min-width: 0;
       background: var(--bg); position: relative; overflow: hidden;
     }
 
-    /* Soft Pale Blue Ambient Wave */
     .wave-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
     .wave-svg {
       position: absolute; bottom: -20px; left: -10%; width: 120%; height: 340px;
@@ -243,7 +240,6 @@
     .send-btn.stop { background: var(--danger); color: #1f1f1f; }
     .footnote { text-align: center; font-size: 0.72rem; color: var(--muted); }
 
-    /* Name Registration Modal */
     .name-overlay {
       position: fixed; inset: 0; z-index: 60;
       background: rgba(10, 12, 16, 0.72); backdrop-filter: blur(10px);
@@ -290,7 +286,6 @@
 <body>
   <div class="backdrop" id="backdrop"></div>
 
-  <!-- Name Registration Modal -->
   <div class="name-overlay" id="nameOverlay">
     <form class="name-card" id="nameForm">
       <div class="brand"><span class="spark"></span><span>Nova</span></div>
@@ -323,7 +318,6 @@
     </aside>
 
     <div class="main">
-      <!-- Pale Blue Wave Background -->
       <div class="wave-bg" aria-hidden="true">
         <svg class="wave-svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
           <defs>
@@ -389,8 +383,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "nova_threads_v5";
-    const THEME_KEY = "nova_theme_v5";
+    const STORAGE_KEY = "nova_threads_v6";
+    const THEME_KEY = "nova_theme_v6";
     const NAME_KEY = "nova_user_name_v1";
     const API_ENDPOINT = "/.netlify/functions/nova";
 
@@ -480,8 +474,9 @@
     }
 
     async function maybeGenerateTitle(thread, userText, assistantText) {
-      if (!thread || thread.titleLocked || thread.titleGenerated) return;
-      thread.titleGenerated = true;
+      if (!thread || thread.titleLocked) return;
+      if (thread.titleGenerated && thread.title !== "New chat") return;
+
       try {
         const res = await fetch(API_ENDPOINT, {
           method: "POST",
@@ -493,13 +488,25 @@
           })
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.title && !thread.titleLocked) {
-          thread.title = String(data.title).trim().slice(0, 48);
+        if (!res.ok) {
+          console.warn("Title generation failed:", res.status, data.error || "");
+          return;
+        }
+
+        const cleanTitle = String(data.title || "")
+          .replace(/[\r\n]+/g, " ")
+          .replace(/^["'“”]+|["'“”]+$/g, "")
+          .trim()
+          .slice(0, 48);
+
+        if (cleanTitle && !thread.titleLocked) {
+          thread.title = cleanTitle;
+          thread.titleGenerated = true;
           saveState();
           renderAll();
         }
-      } catch {
-        // Keep the fallback title if background generation fails
+      } catch (err) {
+        console.warn("Title request error:", err);
       }
     }
 
