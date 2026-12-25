@@ -1,134 +1,195 @@
 const DEFAULT_SYSTEM_INSTRUCTION = [
   "You are Nova, a warm, clear, natural, and practical everyday AI assistant.",
+  "Use relevant emojis naturally when they add clarity or warmth, without overdoing them.",
   "Reply directly with ONLY your final message to the user.",
-  "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options.",
-  "Use relevant emojis naturally when they add clarity or warmth, without overdoing them."
+  "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options."
 ].join(" ");
 
-function extractReplyText(data) {
-  const parts = data?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) {
-    return "";
-  }
+const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
+const IMAGE_MODELS = [
+  process.env.GEMINI_IMAGE_MODEL,
+  "gemini-3.1-flash-image-preview",
+  "gemini-2.5-flash-image"
+].filter(Boolean);
 
-  return parts
-    .filter((part) => part && typeof part.text === "string" && !part.thought)
-    .map((part) => part.text)
-    .join("")
-    .trim();
+function jsonResponse(statusCode, payload) {
+  return {
+    statusCode,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    body: JSON.stringify(payload)
+  };
+}
+
+function parseDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string") return null;
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], data: match[2] };
 }
 
 function normalizeContents(body) {
-  if (Array.isArray(body?.messages) && body.messages.length > 0) {
-    return body.messages
-      .filter((msg) => msg && typeof msg.content === "string" && msg.content.trim())
-      .map((msg) => ({
-        role: msg.role === "assistant" || msg.role === "model" ? "model" : "user",
-        parts: [{ text: msg.content.trim() }]
-      }));
+  const rawList = Array.isArray(body.messages) && body.messages.length
+    ? body.messages
+    : Array.isArray(body.history) && body.history.length
+      ? body.history
+      : [];
+
+  const contents = rawList
+    .filter((m) => m && typeof m.content === "string" && m.content.trim())
+    .map((m) => ({
+      role: m.role === "assistant" || m.role === "model" ? "model" : "user",
+      parts: [{ text: m.content.trim() }]
+    }));
+
+  const lastMessage = typeof body.message === "string" ? body.message.trim() : "";
+  const attached = parseDataUrl(body.image);
+
+  if (lastMessage || attached) {
+    const parts = [];
+    if (attached) {
+      parts.push({ inlineData: { mimeType: attached.mimeType, data: attached.data } });
+    }
+    if (lastMessage) {
+      parts.push({ text: lastMessage });
+    }
+
+    const lastEntry = contents[contents.length - 1];
+    if (
+      lastEntry &&
+      lastEntry.role === "user" &&
+      !attached &&
+      lastEntry.parts.length === 1 &&
+      lastEntry.parts[0].text === lastMessage
+    ) {
+      // Already included as the last user turn
+    } else {
+      contents.push({ role: "user", parts });
+    }
   }
 
-  const prompt = typeof body?.message === "string" ? body.message.trim() : "";
-  if (!prompt) {
-    return [];
-  }
-
-  return [{ role: "user", parts: [{ text: prompt }] }];
+  return contents;
 }
 
-export async function handler(event) {
-  const headers = {
-    "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS"
-  };
+function extractParts(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return { text: "", imageUrl: null };
 
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers, body: "" };
+  let text = "";
+  let imageUrl = null;
+
+  for (const part of parts) {
+    if (!part || part.thought) continue;
+    if (typeof part.text === "string") {
+      text += part.text;
+    }
+    const inline = part.inlineData || part.inline_data;
+    if (!imageUrl && inline && typeof inline.data === "string") {
+      const mime = inline.mimeType || inline.mime_type || "image/png";
+      imageUrl = `data:${mime};base64,${inline.data}`;
+    }
   }
 
+  return { text: text.trim(), imageUrl };
+}
+
+async function callGemini(model, apiKey, payload) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || `Gemini request failed (${res.status})`;
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") {
+    return jsonResponse(200, { ok: true });
+  }
   if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ error: "Method not allowed" })
-    };
+    return jsonResponse(405, { error: "Method not allowed" });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: "GEMINI_API_KEY is not configured" })
-    };
+    return jsonResponse(500, { error: "Missing GEMINI_API_KEY in Netlify environment variables." });
   }
 
   let body = {};
   try {
     body = JSON.parse(event.body || "{}");
   } catch {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Invalid JSON body" })
-    };
+    return jsonResponse(400, { error: "Invalid JSON body" });
   }
 
-  const contents = normalizeContents(body);
-  if (contents.length === 0) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Message is required" })
-    };
-  }
+  const systemInstructionText =
+    (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) ||
+    (typeof body.persona === "string" && body.persona.trim()) ||
+    DEFAULT_SYSTEM_INSTRUCTION;
 
- const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const payload = {
-    systemInstruction: {
-      parts: [{ text: body.systemInstruction || DEFAULT_SYSTEM_INSTRUCTION }]
-    },
-    contents,
-    generationConfig: {
-      temperature: 0.7
+  // Image generation branch
+  if (body.action === "generate_image") {
+    const prompt = String(body.prompt || body.message || "").trim();
+    if (!prompt) {
+      return jsonResponse(400, { error: "Please enter a prompt to create an image." });
     }
-  };
+
+    let lastErr = null;
+    for (const model of IMAGE_MODELS) {
+      try {
+        const data = await callGemini(model, apiKey, {
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"]
+          }
+        });
+        const { text, imageUrl } = extractParts(data);
+        if (imageUrl) {
+          return jsonResponse(200, {
+            reply: text || "Here is your generated image ✨",
+            imageUrl,
+            modelUsed: model
+          });
+        }
+        lastErr = new Error(text || "No image returned by model.");
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    return jsonResponse(502, {
+      error: `Image generation failed: ${lastErr ? lastErr.message : "Unknown error"}`
+    });
+  }
+
+  // Standard chat + optional vision branch
+  const contents = normalizeContents(body);
+  if (!contents.length) {
+    return jsonResponse(400, { error: "Message is required." });
+  }
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+    const data = await callGemini(CHAT_MODEL, apiKey, {
+      systemInstruction: { parts: [{ text: systemInstructionText }] },
+      contents
     });
-
-    const data = await response.json();
-    if (!response.ok) {
-      return {
-        statusCode: response.status,
-        headers,
-        body: JSON.stringify({
-          error: data?.error?.message || "Gemini API request failed"
-        })
-      };
-    }
-
-    const reply = extractReplyText(data) || "I'm here—what can I help you with?";
-    return {
-      statusCode: 200,
-      headers,
-      body: JSON.stringify({ reply, text: reply })
-    };
+    const { text, imageUrl } = extractParts(data);
+    return jsonResponse(200, {
+      reply: text || "No response text returned.",
+      imageUrl,
+      modelUsed: CHAT_MODEL
+    });
   } catch (err) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: err?.message || "Unexpected server error" })
-    };
+    return jsonResponse(err.status || 500, { error: err.message || "Failed to reach Gemini." });
   }
-}
+};
