@@ -389,8 +389,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "nova_threads_v4";
-    const THEME_KEY = "nova_theme_v4";
+    const STORAGE_KEY = "nova_threads_v5";
+    const THEME_KEY = "nova_theme_v5";
     const NAME_KEY = "nova_user_name_v1";
     const API_ENDPOINT = "/.netlify/functions/nova";
 
@@ -421,13 +421,30 @@
     let stagedImage = null;
     let activeController = null;
 
+    function createThread() {
+      return {
+        id: "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        title: "New chat",
+        titleLocked: false,
+        titleGenerated: false,
+        messages: []
+      };
+    }
+
     function loadState() {
       try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-        if (parsed && Array.isArray(parsed.threads) && parsed.threads.length) return parsed;
+        if (parsed && Array.isArray(parsed.threads) && parsed.threads.length) {
+          parsed.threads = parsed.threads.map(t => ({
+            titleLocked: false,
+            titleGenerated: false,
+            ...t
+          }));
+          return parsed;
+        }
       } catch {}
-      const id = "t_" + Date.now();
-      return { activeId: id, threads: [{ id, title: "New chat", messages: [] }] };
+      const first = createThread();
+      return { activeId: first.id, threads: [first] };
     }
 
     function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -457,8 +474,33 @@
       const cleaned = next.trim();
       if (!cleaned) return;
       thread.title = cleaned.slice(0, 60);
+      thread.titleLocked = true;
       saveState();
       renderAll();
+    }
+
+    async function maybeGenerateTitle(thread, userText, assistantText) {
+      if (!thread || thread.titleLocked || thread.titleGenerated) return;
+      thread.titleGenerated = true;
+      try {
+        const res = await fetch(API_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "generate_title",
+            userMessage: userText,
+            assistantMessage: assistantText
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.title && !thread.titleLocked) {
+          thread.title = String(data.title).trim().slice(0, 48);
+          saveState();
+          renderAll();
+        }
+      } catch {
+        // Keep the fallback title if background generation fails
+      }
     }
 
     function escapeHtml(s) {
@@ -531,9 +573,9 @@
         del.onclick = () => {
           state.threads = state.threads.filter(x => x.id !== t.id);
           if (!state.threads.length) {
-            const nid = "t_" + Date.now();
-            state.threads.push({ id: nid, title: "New chat", messages: [] });
-            state.activeId = nid;
+            const nid = createThread();
+            state.threads.push(nid);
+            state.activeId = nid.id;
           } else if (state.activeId === t.id) {
             state.activeId = state.threads[0].id;
           }
@@ -708,9 +750,11 @@
       sendBtn.textContent = "Stop";
       sendBtn.classList.add("stop");
 
+      let succeeded = false;
       try {
         const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
         pending.content = data.reply || data.text || "No response text returned.";
+        succeeded = true;
       } catch (err) {
         pending.content = err.name === "AbortError" ? "Generation stopped." : `Couldn't reach Nova: ${err.message}`;
       } finally {
@@ -719,6 +763,10 @@
         sendBtn.classList.remove("stop");
         saveState();
         renderAll();
+      }
+
+      if (succeeded && !thread.titleLocked && !thread.titleGenerated) {
+        await maybeGenerateTitle(thread, trimmed || "Image question", pending.content);
       }
     }
 
@@ -769,14 +817,22 @@
 
     activeTitle.onclick = () => renameThread(getActiveThread());
     document.getElementById("newChatBtn").onclick = () => {
-      const id = "t_" + Date.now();
-      state.threads.unshift({ id, title: "New chat", messages: [] });
-      state.activeId = id;
+      const next = createThread();
+      state.threads.unshift(next);
+      state.activeId = next.id;
       saveState();
       renderAll();
       if (window.innerWidth <= 820) closeSidebar();
     };
-    document.getElementById("clearChatBtn").onclick = () => { getActiveThread().messages = []; getActiveThread().title = "New chat"; saveState(); renderAll(); };
+    document.getElementById("clearChatBtn").onclick = () => {
+      const t = getActiveThread();
+      t.messages = [];
+      t.title = "New chat";
+      t.titleLocked = false;
+      t.titleGenerated = false;
+      saveState();
+      renderAll();
+    };
     document.getElementById("openSidebarBtn").onclick = openSidebar;
     document.getElementById("reopenSidebarBtn").onclick = openSidebar;
     document.getElementById("closeSidebarBtn").onclick = closeSidebar;
