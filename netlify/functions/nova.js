@@ -1,178 +1,181 @@
-const DEFAULT_SYSTEM_INSTRUCTION = [
-  "You are Nova, a warm, clear, natural, and practical everyday AI assistant.",
-  "Use relevant emojis naturally when they add clarity or warmth, without overdoing them.",
-  "Do not address the user by name in replies.",
-  "Reply directly with ONLY your final message to the user.",
-  "Never include thinking notes, scratchpads, persona summaries, labels like 'User:' or 'Persona:', or multiple draft options."
-].join(" ");
-
-const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite";
-
-function jsonResponse(statusCode, payload) {
-  return {
-    statusCode,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
-    },
-    body: JSON.stringify(payload)
+export async function handler(event) {
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store"
   };
-}
 
-function parseDataUrl(dataUrl) {
-  if (typeof dataUrl !== "string") return null;
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (!match) return null;
-  return { mimeType: match[1], data: match[2] };
-}
+  const serverNow = new Date();
+  const serverTime = serverNow.toISOString();
 
-function normalizeContents(body) {
-  const rawList = Array.isArray(body.messages) && body.messages.length
-    ? body.messages
-    : Array.isArray(body.history) && body.history.length
-      ? body.history
-      : [];
-
-  const contents = rawList
-    .filter((m) => m && typeof m.content === "string" && m.content.trim())
-    .map((m) => ({
-      role: m.role === "assistant" || m.role === "model" ? "model" : "user",
-      parts: [{ text: m.content.trim() }]
-    }));
-
-  const lastMessage = typeof body.message === "string" ? body.message.trim() : "";
-  const attached = parseDataUrl(body.image);
-
-  if (lastMessage || attached) {
-    const parts = [];
-    if (attached) {
-      parts.push({ inlineData: { mimeType: attached.mimeType, data: attached.data } });
-    }
-    if (lastMessage) {
-      parts.push({ text: lastMessage });
-    }
-
-    const lastEntry = contents[contents.length - 1];
-    const alreadyLast =
-      lastEntry &&
-      lastEntry.role === "user" &&
-      !attached &&
-      lastEntry.parts.length === 1 &&
-      lastEntry.parts[0].text === lastMessage;
-
-    if (!alreadyLast) {
-      contents.push({ role: "user", parts });
-    }
+  // Lightweight time-sync endpoint: GET /.netlify/functions/nova?action=time
+  if (event.httpMethod === "GET") {
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        serverTime,
+        utc: serverNow.toUTCString()
+      })
+    };
   }
 
-  return contents;
-}
-
-function extractText(data) {
-  const parts = data?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return "";
-  return parts
-    .filter((p) => p && !p.thought && typeof p.text === "string")
-    .map((p) => p.text)
-    .join("")
-    .trim();
-}
-
-exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") {
-    return jsonResponse(200, { ok: true });
-  }
   if (event.httpMethod !== "POST") {
-    return jsonResponse(405, { error: "Method not allowed" });
+    return {
+      statusCode: 405,
+      headers,
+      body: JSON.stringify({ error: "Method not allowed" })
+    };
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return jsonResponse(500, { error: "Missing GEMINI_API_KEY in Netlify environment variables." });
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({ error: "Missing GEMINI_API_KEY environment variable.", serverTime })
+    };
   }
 
-  let body = {};
+  let body;
   try {
     body = JSON.parse(event.body || "{}");
   } catch {
-    return jsonResponse(400, { error: "Invalid JSON body" });
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Invalid JSON body.", serverTime })
+    };
   }
 
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  // 1) Automatic chat title generator
   if (body.action === "generate_title") {
-    const userMsg = String(body.userMessage || "").trim();
-    const aiMsg = String(body.assistantMessage || "").trim();
-    if (!userMsg && !aiMsg) {
-      return jsonResponse(400, { error: "Missing messages for title generation." });
-    }
+    const userMsg = String(body.userMessage || "").slice(0, 400);
+    const botMsg = String(body.assistantMessage || "").slice(0, 400);
 
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CHAT_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: {
-            parts: [{
-              text: "Generate a concise 2 to 5 word chat title for this conversation. Return ONLY the title with no quotes, no trailing punctuation, and no emojis."
-            }]
-          },
-          contents: [{
-            role: "user",
-            parts: [{ text: `User: ${userMsg.slice(0, 240)}\nAssistant: ${aiMsg.slice(0, 240)}` }]
-          }]
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Generate a short 2 to 5 word chat title for this exchange. Return ONLY the plain title with no quotes or punctuation at the end.\nUser: ${userMsg}\nAssistant: ${botMsg}`
+                }
+              ]
+            }
+          ]
         })
       });
-
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return jsonResponse(res.status, { error: data?.error?.message || "Title generation failed." });
-      }
-
-      const rawTitle = extractText(data)
-        .replace(/[\r\n]+/g, " ")
-        .replace(/^["'“”]+|["'“”]+$/g, "")
-        .replace(/[.!?]+$/g, "")
-        .trim();
-
-      return jsonResponse(200, { title: rawTitle.slice(0, 48) || "New chat" });
-    } catch (err) {
-      return jsonResponse(500, { error: err.message || "Failed to generate title." });
+      const title = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({ title, serverTime })
+      };
+    } catch {
+      return { statusCode: 200, headers, body: JSON.stringify({ title: "", serverTime }) };
     }
   }
 
-  const contents = normalizeContents(body);
-  if (!contents.length) {
-    return jsonResponse(400, { error: "Message is required." });
+  // 2) Normal chat turn with authoritative server UTC time
+  const userTimeZone = String(body.timeZone || "UTC");
+  let localFormatted = serverNow.toUTCString();
+  try {
+    localFormatted = new Intl.DateTimeFormat("en-US", {
+      timeZone: userTimeZone,
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+      timeZoneName: "short"
+    }).format(serverNow);
+  } catch {}
+
+  const persona = String(
+    body.persona || "You are Nova, a fast track everyday life AI. Keep answers warm, clear, natural, and practical."
+  );
+
+  const systemText = [
+    persona,
+    `Authoritative current UTC time from server: ${serverNow.toUTCString()} (${serverTime}).`,
+    `User's reported local time (${userTimeZone}): ${localFormatted}.`,
+    "Whenever the user asks for the date or time in any country or city, compute it accurately from the server UTC time above using that region's current IANA timezone offset.",
+    "Use relevant emojis naturally when they add clarity or warmth, without overdoing them.",
+    "Do not address the user by name in replies.",
+    "Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels."
+  ].join(" ");
+
+  const history = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+  const contents = history.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(m.content || "") }]
+  }));
+
+  if (!contents.length && body.message) {
+    contents.push({ role: "user", parts: [{ text: String(body.message) }] });
   }
 
-  const systemInstructionText =
-    (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) ||
-    (typeof body.persona === "string" && body.persona.trim()) ||
-    DEFAULT_SYSTEM_INSTRUCTION;
+  // Attach optional image to the latest user turn
+  if (body.image && typeof body.image === "string" && contents.length) {
+    const match = body.image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (match) {
+      contents[contents.length - 1].parts.push({
+        inlineData: {
+          mimeType: match[1],
+          data: match[2]
+        }
+      });
+    }
+  }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CHAT_MODEL)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstructionText }] },
+        systemInstruction: { parts: [{ text: systemText }] },
         contents
       })
     });
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || `Gemini request failed (${res.status})`;
-      return jsonResponse(res.status, { error: msg });
+      return {
+        statusCode: res.status,
+        headers,
+        body: JSON.stringify({
+          error: data?.error?.message || `Gemini request failed (${res.status})`,
+          serverTime
+        })
+      };
     }
 
-    const reply = extractText(data);
-    return jsonResponse(200, {
-      reply: reply || "No response text returned.",
-      modelUsed: CHAT_MODEL
-    });
+    const reply = data?.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text || "")
+      .join("")
+      .trim() || "No response text returned.";
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({ reply, serverTime })
+    };
   } catch (err) {
-    return jsonResponse(500, { error: err.message || "Failed to reach Gemini." });
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({ error: err.message || "Unexpected server error.", serverTime })
+    };
   }
-};
+}
