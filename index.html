@@ -1,3 +1,5 @@
+
+```html
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -300,9 +302,7 @@
       border-color: rgba(26, 115, 232, 0.25);
     }
 
-    .voice-wave-layer {
-      position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
-    }
+    .voice-wave-layer { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
     .voice-wave-svg {
       position: absolute; left: -12%; bottom: -18px; width: 124%; height: 210px;
       animation: voiceFlow 6.5s ease-in-out infinite alternate;
@@ -316,6 +316,7 @@
     .voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .voice-head h2 { font-size: 1.15rem; font-weight: 600; color: var(--text-strong); }
     .voice-counter { font-size: 0.78rem; color: var(--muted); }
+    .voice-status { font-size: 0.76rem; color: var(--accent); min-height: 1.1em; }
 
     .voice-viewport {
       overflow: hidden; border-radius: 22px;
@@ -330,24 +331,14 @@
     }
 
     .voice-track {
-      display: flex;
-      user-select: none;
-      -webkit-user-select: none;
+      display: flex; user-select: none; -webkit-user-select: none;
       transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: transform;
     }
-    .voice-track.dragging {
-      transition: none;
-    }
+    .voice-track.dragging { transition: none; }
 
-    .voice-slide {
-      min-width: 100%; padding: 24px 22px;
-      display: flex; flex-direction: column; gap: 14px;
-    }
-
-    .voice-slide-top {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    }
+    .voice-slide { min-width: 100%; padding: 24px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .voice-slide-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .voice-name { font-size: 1.3rem; font-weight: 600; color: var(--text-strong); }
     .voice-desc { font-size: 0.92rem; line-height: 1.55; color: var(--muted); }
 
@@ -358,19 +349,12 @@
       cursor: pointer; display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0;
       box-shadow: 0 6px 18px rgba(126, 178, 255, 0.28);
     }
-    .voice-play-btn.playing {
-      background: var(--danger); color: #1f1f1f; box-shadow: none;
-    }
+    .voice-play-btn.playing { background: var(--danger); color: #1f1f1f; box-shadow: none; }
 
-    .voice-controls {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    }
+    .voice-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .voice-nav { display: flex; align-items: center; gap: 8px; }
     .voice-dots { display: flex; align-items: center; gap: 6px; }
-    .voice-dot {
-      width: 8px; height: 8px; border-radius: 999px; border: none;
-      background: var(--border); cursor: pointer; padding: 0;
-    }
+    .voice-dot { width: 8px; height: 8px; border-radius: 999px; border: none; background: var(--border); cursor: pointer; padding: 0; }
     .voice-dot.active { width: 22px; background: var(--accent); }
 
     .choose-voice-btn {
@@ -379,10 +363,7 @@
       font-weight: 600; font-size: 0.9rem; cursor: pointer;
     }
     [data-theme="light"] .choose-voice-btn { color: #ffffff; }
-    .choose-voice-btn.selected {
-      background: rgba(168, 199, 250, 0.2); color: var(--accent);
-      border: 1px solid var(--accent);
-    }
+    .choose-voice-btn.selected { background: rgba(168, 199, 250, 0.2); color: var(--accent); border: 1px solid var(--accent); }
 
     .backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 20; }
     @media (max-width: 820px) {
@@ -437,6 +418,7 @@
         <div>
           <h2 id="voiceModalTitle">Choose Nova's Voice</h2>
           <span class="voice-counter" id="voiceCounter">Slide 1 of 4</span>
+          <div class="voice-status" id="voiceStatus"></div>
         </div>
         <button class="icon-btn" id="closeVoiceModalBtn" type="button" title="Close voice picker">✕</button>
       </div>
@@ -541,8 +523,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "nova_threads_v6";
-    const THEME_KEY = "nova_theme_v6";
+    const STORAGE_KEY = "nova_threads_v7";
+    const THEME_KEY = "nova_theme_v7";
     const NAME_KEY = "nova_user_name_v1";
     const VOICE_KEY = "nova_voice_preset_v1";
     const API_ENDPOINT = "/.netlify/functions/nova";
@@ -612,6 +594,7 @@
     const voiceTrack = document.getElementById("voiceTrack");
     const voiceDots = document.getElementById("voiceDots");
     const voiceCounter = document.getElementById("voiceCounter");
+    const voiceStatus = document.getElementById("voiceStatus");
     const chooseVoiceBtn = document.getElementById("chooseVoiceBtn");
     const activeVoiceLabel = document.getElementById("activeVoiceLabel");
 
@@ -622,6 +605,7 @@
     let stagedImage = null;
     let activeController = null;
     let speakingTarget = null;
+    let speechTimer = null;
 
     let dragPointerId = null;
     let dragStartX = 0;
@@ -630,6 +614,18 @@
     let isSwiping = false;
     let suppressNextClick = false;
     const SWIPE_THRESHOLD = 48;
+
+    function getCurrentDateContext() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      });
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      return `Current date: ${dateStr} (timezone: ${timeZone}). Always treat this as today; never assume past dates like May 2025 are current.`;
+    }
 
     function createThread() {
       return {
@@ -661,9 +657,13 @@
     function getActiveThread() { return state.threads.find(t => t.id === state.activeId) || state.threads[0]; }
     function getPresetById(id) { return VOICE_PRESETS.find(v => v.id === id) || VOICE_PRESETS[0]; }
 
+    function getAvailableVoices() {
+      if (!("speechSynthesis" in window)) return [];
+      try { return window.speechSynthesis.getVoices() || []; } catch { return []; }
+    }
+
     function pickSystemVoice(preset) {
-      if (!("speechSynthesis" in window)) return null;
-      const voices = window.speechSynthesis.getVoices() || [];
+      const voices = getAvailableVoices();
       if (!voices.length) return null;
       const english = voices.filter(v => (v.lang || "").toLowerCase().startsWith("en"));
       const pool = english.length ? english : voices;
@@ -683,48 +683,98 @@
         .trim();
     }
 
-    function stopSpeech() {
+    function updateListenButtonsInDOM() {
+      chatScroll.querySelectorAll("[data-msg-key]").forEach(btn => {
+        const active = speakingTarget && speakingTarget.kind === "msg" && speakingTarget.id === btn.dataset.msgKey;
+        btn.classList.toggle("speaking", Boolean(active));
+        btn.textContent = active ? "Stop audio" : "Listen";
+      });
+    }
+
+    function stopSpeech(silentStatus = false) {
+      clearTimeout(speechTimer);
       if ("speechSynthesis" in window) {
-        try { window.speechSynthesis.cancel(); } catch {}
+        try {
+          window.speechSynthesis.cancel();
+          if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
+        } catch {}
       }
       speakingTarget = null;
+      if (!silentStatus) voiceStatus.textContent = "";
       updateVoiceModalButtons();
-      renderChat();
+      updateListenButtonsInDOM();
     }
 
     function speakText(text, preset, target) {
-      if (!("speechSynthesis" in window)) return;
+      if (!("speechSynthesis" in window)) {
+        voiceStatus.textContent = "Speech synthesis isn't supported on this device/browser.";
+        return;
+      }
       const cleaned = cleanSpeechText(text);
       if (!cleaned) return;
 
       const isSame = speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id;
-      stopSpeech();
+      stopSpeech(true);
       if (isSame) return;
-
-      const utter = new SpeechSynthesisUtterance(cleaned);
-      const sysVoice = pickSystemVoice(preset);
-      if (sysVoice) utter.voice = sysVoice;
-      utter.rate = preset.rate;
-      utter.pitch = preset.pitch;
 
       speakingTarget = target;
       updateVoiceModalButtons();
-      renderChat();
+      updateListenButtonsInDOM();
 
-      utter.onend = () => {
-        if (speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
+      const launchUtterance = () => {
+        const utter = new SpeechSynthesisUtterance(cleaned);
+        const sysVoice = pickSystemVoice(preset);
+        if (sysVoice) {
+          utter.voice = sysVoice;
+          utter.lang = sysVoice.lang || "en-US";
+        } else {
+          utter.lang = "en-US";
+        }
+        utter.rate = preset.rate;
+        utter.pitch = preset.pitch;
+        utter.volume = 1;
+
+        let started = false;
+        utter.onstart = () => {
+          started = true;
+          voiceStatus.textContent = `Playing ${preset.name}${sysVoice ? ` (${sysVoice.name})` : ""}...`;
+        };
+        utter.onend = () => {
+          clearTimeout(speechTimer);
+          if (speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
+            speakingTarget = null;
+            voiceStatus.textContent = "";
+            updateVoiceModalButtons();
+            updateListenButtonsInDOM();
+          }
+        };
+        utter.onerror = (e) => {
+          clearTimeout(speechTimer);
+          if (e && e.error === "interrupted") return;
           speakingTarget = null;
+          voiceStatus.textContent = "Playback blocked or unavailable—tap Play again.";
           updateVoiceModalButtons();
-          renderChat();
+          updateListenButtonsInDOM();
+        };
+
+        try {
+          if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
+          window.speechSynthesis.speak(utter);
+          speechTimer = setTimeout(() => {
+            if (!started && speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
+              voiceStatus.textContent = "No system voice audio started—check device volume or TTS engine.";
+            }
+          }, 1800);
+        } catch {
+          speakingTarget = null;
+          voiceStatus.textContent = "Couldn't start voice playback.";
+          updateVoiceModalButtons();
+          updateListenButtonsInDOM();
         }
       };
-      utter.onerror = () => {
-        speakingTarget = null;
-        updateVoiceModalButtons();
-        renderChat();
-      };
 
-      window.speechSynthesis.speak(utter);
+      // Chrome/Android WebView often needs a brief tick after cancel() before speak()
+      setTimeout(launchUtterance, 60);
     }
 
     function updateVoiceLabel() {
@@ -837,10 +887,7 @@
           })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          console.warn("Title generation failed:", res.status, data.error || "");
-          return;
-        }
+        if (!res.ok) return;
 
         const cleanTitle = String(data.title || "")
           .replace(/[\r\n]+/g, " ")
@@ -854,9 +901,7 @@
           saveState();
           renderAll();
         }
-      } catch (err) {
-        console.warn("Title request error:", err);
-      }
+      } catch {}
     }
 
     function escapeHtml(s) {
@@ -908,7 +953,7 @@
         btn.className = "thread-title";
         btn.textContent = t.title || "New chat";
         btn.onclick = () => {
-          stopSpeech();
+          stopSpeech(true);
           state.activeId = t.id;
           saveState();
           renderAll();
@@ -1023,6 +1068,7 @@
           const listenBtn = document.createElement("button");
           listenBtn.type = "button";
           listenBtn.className = "mini-btn" + (isSpeaking ? " speaking" : "");
+          listenBtn.dataset.msgKey = msgKey;
           listenBtn.textContent = isSpeaking ? "Stop audio" : "Listen";
           listenBtn.onclick = () => speakText(m.content, getPresetById(selectedVoiceId), { kind: "msg", id: msgKey });
           actions.appendChild(listenBtn);
@@ -1074,7 +1120,7 @@
         .map(x => ({ role: x.role, content: x.content }));
 
       const last = messages[messages.length - 1];
-      const baseInstruction = `${personaSelect.value} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Do not address the user by name in replies. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
+      const baseInstruction = `${personaSelect.value} ${getCurrentDateContext()} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Do not address the user by name in replies. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
 
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
@@ -1084,6 +1130,7 @@
           message: last ? last.content : "",
           messages: cleanMessages,
           history: cleanMessages,
+          currentDate: new Date().toISOString(),
           systemInstruction: baseInstruction,
           persona: baseInstruction,
           image: last && last.imageData ? last.imageData : null
@@ -1098,7 +1145,7 @@
       const trimmed = (text || "").trim();
       if ((!trimmed && !stagedImage) || activeController) return;
 
-      stopSpeech();
+      stopSpeech(true);
       const thread = getActiveThread();
       thread.messages.push({
         role: "user",
@@ -1141,7 +1188,7 @@
     }
 
     async function regenerateLast() {
-      stopSpeech();
+      stopSpeech(true);
       const thread = getActiveThread();
       if (thread.messages.length < 2) return;
       if (thread.messages[thread.messages.length - 1].role === "assistant") thread.messages.pop();
@@ -1188,6 +1235,7 @@
 
     document.getElementById("openVoiceBtn").onclick = () => {
       slideIndex = Math.max(0, VOICE_PRESETS.findIndex(v => v.id === selectedVoiceId));
+      voiceStatus.textContent = "";
       renderVoiceSlides();
       voiceOverlay.classList.add("show");
     };
@@ -1208,6 +1256,7 @@
       localStorage.setItem(VOICE_KEY, selectedVoiceId);
       updateVoiceLabel();
       updateVoiceModalButtons();
+      voiceStatus.textContent = `${VOICE_PRESETS[slideIndex].name} set as Nova's voice.`;
     };
 
     voiceTrack.addEventListener("pointerdown", (e) => {
@@ -1272,13 +1321,23 @@
       suppressNextClick = false;
     }, true);
 
+    document.addEventListener("keydown", (e) => {
+      if (!voiceOverlay.classList.contains("show")) return;
+      if (e.key === "ArrowLeft") goToSlide(slideIndex - 1);
+      else if (e.key === "ArrowRight") goToSlide(slideIndex + 1);
+      else if (e.key === "Escape") {
+        stopSpeech();
+        voiceOverlay.classList.remove("show");
+      }
+    });
+
     if ("speechSynthesis" in window) {
       window.speechSynthesis.onvoiceschanged = () => updateVoiceModalButtons();
     }
 
     activeTitle.onclick = () => renameThread(getActiveThread());
     document.getElementById("newChatBtn").onclick = () => {
-      stopSpeech();
+      stopSpeech(true);
       const next = createThread();
       state.threads.unshift(next);
       state.activeId = next.id;
@@ -1287,7 +1346,7 @@
       if (window.innerWidth <= 820) closeSidebar();
     };
     document.getElementById("clearChatBtn").onclick = () => {
-      stopSpeech();
+      stopSpeech(true);
       const t = getActiveThread();
       t.messages = [];
       t.title = "New chat";
@@ -1359,3 +1418,5 @@
   </script>
 </body>
 </html>
+
+```
