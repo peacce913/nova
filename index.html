@@ -1,5 +1,3 @@
-
-```html
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -144,6 +142,12 @@
     }
     .voice-pill-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
+    .clock-pill {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 11px; font-size: 0.76rem; font-weight: 500;
+      white-space: nowrap;
+    }
+
     .main {
       flex: 1; display: flex; flex-direction: column; min-width: 0;
       background: var(--bg); position: relative; overflow: hidden;
@@ -161,7 +165,7 @@
 
     header, .chat-scroll, .composer-area { position: relative; z-index: 1; }
 
-    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px; flex-wrap: wrap; }
     .header-left { display: flex; align-items: center; gap: 10px; }
     .menu-btn, .reopen-btn { display: none; }
     aside.collapsed ~ .main .reopen-btn { display: inline-flex; }
@@ -171,7 +175,7 @@
       cursor: pointer; padding: 4px 8px; border-radius: 8px;
     }
     .header-title:hover { background: var(--surface-hover); }
-    .header-right { display: flex; align-items: center; gap: 6px; }
+    .header-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
     select {
       background: var(--surface); color: var(--text); border: 1px solid var(--border);
@@ -374,6 +378,7 @@
       .backdrop.show { display: block; }
       .menu-btn { display: inline-flex; }
       .msg.user { max-width: 88%; }
+      .clock-pill { display: none; }
     }
   </style>
 </head>
@@ -483,6 +488,7 @@
           <span class="header-title" id="activeTitle" title="Click to rename chat">Nova</span>
         </div>
         <div class="header-right">
+          <span class="clock-pill" id="liveClockPill" title="Current synced date and time"></span>
           <button class="voice-pill-btn" id="openVoiceBtn" type="button" title="Browse and choose a voice">🔊 <span id="activeVoiceLabel">Voices</span></button>
           <select id="personaSelect" aria-label="Choose mode">
             <option value="You are Nova, a fast track everyday life AI. Keep answers warm, clear, natural, and practical.">Fast Track</option>
@@ -498,10 +504,10 @@
 
       <div class="composer-area">
         <div class="chips-bar" id="chipsBar">
+          <button class="chip" type="button" data-prompt="What is the date and time in Ghana right now?">Time in Ghana</button>
           <button class="chip" type="button" data-prompt="Summarize this into 3 crisp bullet points: ">Summarize</button>
           <button class="chip" type="button" data-prompt="Quiz me with 4 short practice questions on ">Quick quiz</button>
           <button class="chip" type="button" data-prompt="Write clean responsive HTML/CSS for ">UI snippet</button>
-          <button class="chip" type="button" data-prompt="Plan my day around school, homework, and rest: ">Day plan</button>
         </div>
 
         <div class="staged-row" id="stagedRow">
@@ -523,8 +529,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "nova_threads_v7";
-    const THEME_KEY = "nova_theme_v7";
+    const STORAGE_KEY = "nova_threads_v9";
+    const THEME_KEY = "nova_theme_v9";
     const NAME_KEY = "nova_user_name_v1";
     const VOICE_KEY = "nova_voice_preset_v1";
     const API_ENDPOINT = "/.netlify/functions/nova";
@@ -568,6 +574,30 @@
       }
     ];
 
+    const WORLD_TIME_ZONES = [
+      { names: ["ghana", "accra", "tema", "kumasi"], tz: "Africa/Accra", label: "Ghana (Accra)" },
+      { names: ["nigeria", "lagos", "abuja"], tz: "Africa/Lagos", label: "Nigeria (Lagos)" },
+      { names: ["south africa", "johannesburg", "cape town"], tz: "Africa/Johannesburg", label: "South Africa" },
+      { names: ["kenya", "nairobi"], tz: "Africa/Nairobi", label: "Kenya (Nairobi)" },
+      { names: ["egypt", "cairo"], tz: "Africa/Cairo", label: "Egypt (Cairo)" },
+      { names: ["uk", "united kingdom", "england", "britain", "london"], tz: "Europe/London", label: "United Kingdom (London)" },
+      { names: ["france", "paris"], tz: "Europe/Paris", label: "France (Paris)" },
+      { names: ["germany", "berlin"], tz: "Europe/Berlin", label: "Germany (Berlin)" },
+      { names: ["spain", "madrid"], tz: "Europe/Madrid", label: "Spain (Madrid)" },
+      { names: ["italy", "rome"], tz: "Europe/Rome", label: "Italy (Rome)" },
+      { names: ["usa", "united states", "us", "new york", "nyc", "miami", "atlanta"], tz: "America/New_York", label: "United States (Eastern Time)" },
+      { names: ["chicago", "texas", "dallas"], tz: "America/Chicago", label: "United States (Central Time)" },
+      { names: ["los angeles", "la", "california", "san francisco"], tz: "America/Los_Angeles", label: "United States (Pacific Time)" },
+      { names: ["canada", "toronto"], tz: "America/Toronto", label: "Canada (Toronto)" },
+      { names: ["brazil", "sao paulo", "rio"], tz: "America/Sao_Paulo", label: "Brazil (São Paulo)" },
+      { names: ["uae", "dubai", "abu dhabi"], tz: "Asia/Dubai", label: "UAE (Dubai)" },
+      { names: ["india", "delhi", "mumbai", "bangalore"], tz: "Asia/Kolkata", label: "India" },
+      { names: ["china", "beijing", "shanghai"], tz: "Asia/Shanghai", label: "China" },
+      { names: ["japan", "tokyo"], tz: "Asia/Tokyo", label: "Japan (Tokyo)" },
+      { names: ["south korea", "korea", "seoul"], tz: "Asia/Seoul", label: "South Korea (Seoul)" },
+      { names: ["australia", "sydney"], tz: "Australia/Sydney", label: "Australia (Sydney)" }
+    ];
+
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("backdrop");
     const threadsList = document.getElementById("threadsList");
@@ -582,6 +612,7 @@
     const stagedRow = document.getElementById("stagedRow");
     const stagedImg = document.getElementById("stagedImg");
     const stagedName = document.getElementById("stagedName");
+    const liveClockPill = document.getElementById("liveClockPill");
 
     const nameOverlay = document.getElementById("nameOverlay");
     const nameForm = document.getElementById("nameForm");
@@ -606,6 +637,8 @@
     let activeController = null;
     let speakingTarget = null;
     let speechTimer = null;
+    let audioCtx = null;
+    let clockOffsetMs = 0;
 
     let dragPointerId = null;
     let dragStartX = 0;
@@ -615,16 +648,81 @@
     let suppressNextClick = false;
     const SWIPE_THRESHOLD = 48;
 
-    function getCurrentDateContext() {
-      const now = new Date();
-      const dateStr = now.toLocaleDateString("en-US", {
+    function getPresentDate() {
+      return new Date(Date.now() + clockOffsetMs);
+    }
+
+    async function syncNetworkTime() {
+      const endpoints = [API_ENDPOINT, window.location.href];
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+          const headerDate = res.headers.get("date");
+          if (headerDate) {
+            const serverMs = Date.parse(headerDate);
+            if (!Number.isNaN(serverMs)) {
+              clockOffsetMs = serverMs - Date.now();
+              updateClockPill();
+              return;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    function formatInTimeZone(date, timeZone) {
+      return new Intl.DateTimeFormat("en-US", {
+        timeZone,
         weekday: "long",
         year: "numeric",
         month: "long",
-        day: "numeric"
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+        timeZoneName: "short"
+      }).format(date);
+    }
+
+    function detectWorldTimeReply(text) {
+      const q = (text || "").toLowerCase();
+      const asksTime = /\b(time|date|day|today|clock)\b/.test(q);
+      if (!asksTime) return null;
+
+      const now = getPresentDate();
+      for (const entry of WORLD_TIME_ZONES) {
+        if (entry.names.some(n => new RegExp(`\\b${n}\\b`, "i").test(q))) {
+          const formatted = formatInTimeZone(now, entry.tz);
+          return `Right now in **${entry.label}** (${entry.tz}), it is **${formatted}**.`;
+        }
+      }
+
+      if (/\b(what('?s| is) the (time|date)|what time is it|today'?s date|current time)\b/.test(q)) {
+        const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+        const formatted = formatInTimeZone(now, localTz);
+        return `Right now (${localTz}), it is **${formatted}**.`;
+      }
+      return null;
+    }
+
+    function getCurrentDateContext() {
+      const now = getPresentDate();
+      const utcString = now.toUTCString();
+      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const localFormatted = formatInTimeZone(now, localTz);
+      return `Authoritative current UTC time: ${utcString}. User's local time (${localTz}): ${localFormatted}. Always compute any country/city's date and time accurately from this UTC timestamp using its current IANA timezone offset.`;
+    }
+
+    function updateClockPill() {
+      const now = getPresentDate();
+      liveClockPill.textContent = now.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
       });
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      return `Current date: ${dateStr} (timezone: ${timeZone}). Always treat this as today; never assume past dates like May 2025 are current.`;
     }
 
     function createThread() {
@@ -674,6 +772,26 @@
       return pool[0];
     }
 
+    function playFallbackChime(preset) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = Math.round(360 * (preset.pitch || 1));
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.36);
+      } catch {}
+    }
+
     function cleanSpeechText(text) {
       return String(text || "")
         .replace(/```[\s\S]*?```/g, " Code block omitted. ")
@@ -706,16 +824,18 @@
     }
 
     function speakText(text, preset, target) {
-      if (!("speechSynthesis" in window)) {
-        voiceStatus.textContent = "Speech synthesis isn't supported on this device/browser.";
-        return;
-      }
       const cleaned = cleanSpeechText(text);
       if (!cleaned) return;
 
       const isSame = speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id;
       stopSpeech(true);
       if (isSame) return;
+
+      if (!("speechSynthesis" in window)) {
+        playFallbackChime(preset);
+        voiceStatus.textContent = `${preset.name} selected (browser TTS unavailable on this device).`;
+        return;
+      }
 
       speakingTarget = target;
       updateVoiceModalButtons();
@@ -752,7 +872,8 @@
           clearTimeout(speechTimer);
           if (e && e.error === "interrupted") return;
           speakingTarget = null;
-          voiceStatus.textContent = "Playback blocked or unavailable—tap Play again.";
+          playFallbackChime(preset);
+          voiceStatus.textContent = "Device TTS didn't play—tone preview played instead.";
           updateVoiceModalButtons();
           updateListenButtonsInDOM();
         };
@@ -762,18 +883,19 @@
           window.speechSynthesis.speak(utter);
           speechTimer = setTimeout(() => {
             if (!started && speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
-              voiceStatus.textContent = "No system voice audio started—check device volume or TTS engine.";
+              playFallbackChime(preset);
+              voiceStatus.textContent = "No TTS voice installed/active—tone preview played.";
             }
-          }, 1800);
+          }, 1600);
         } catch {
           speakingTarget = null;
-          voiceStatus.textContent = "Couldn't start voice playback.";
+          playFallbackChime(preset);
+          voiceStatus.textContent = "Couldn't start TTS—tone preview played.";
           updateVoiceModalButtons();
           updateListenButtonsInDOM();
         }
       };
 
-      // Chrome/Android WebView often needs a brief tick after cancel() before speak()
       setTimeout(launchUtterance, 60);
     }
 
@@ -998,9 +1120,9 @@
       if (!thread.messages.length) {
         const greetingName = userName ? `, ${userName}` : "";
         const starters = [
+          ["World clock", "Check live time in any country", "What is the date and time in Japan right now?"],
           ["Study & prep", "Break down a topic and quiz me", "Break down percentages and fractions with 3 quick practice problems."],
-          ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."],
-          ["Plan my day", "Balance school, tasks, and rest", "Help me plan my day with focused study blocks and breaks."]
+          ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."]
         ];
         chatScroll.innerHTML = `
           <div class="welcome">
@@ -1062,7 +1184,7 @@
         const actions = document.createElement("div");
         actions.className = "msg-actions";
 
-        if (m.role === "assistant" && !isPlaceholderMessage(m) && ("speechSynthesis" in window)) {
+        if (m.role === "assistant" && !isPlaceholderMessage(m)) {
           const msgKey = `${thread.id}_${idx}`;
           const isSpeaking = speakingTarget && speakingTarget.kind === "msg" && speakingTarget.id === msgKey;
           const listenBtn = document.createElement("button");
@@ -1098,6 +1220,7 @@
 
     function renderAll() {
       updateProfileUI();
+      updateClockPill();
       renderThreads();
       renderChat();
     }
@@ -1130,7 +1253,7 @@
           message: last ? last.content : "",
           messages: cleanMessages,
           history: cleanMessages,
-          currentDate: new Date().toISOString(),
+          currentDate: getPresentDate().toISOString(),
           systemInstruction: baseInstruction,
           persona: baseInstruction,
           image: last && last.imageData ? last.imageData : null
@@ -1154,9 +1277,20 @@
       });
       if (thread.title === "New chat" && trimmed) thread.title = trimmed.slice(0, 32);
 
+      const instantTimeReply = !stagedImage ? detectWorldTimeReply(trimmed) : null;
       clearStagedImage();
       promptInput.value = "";
       autoResize();
+
+      if (instantTimeReply) {
+        thread.messages.push({ role: "assistant", content: instantTimeReply });
+        saveState();
+        renderAll();
+        if (!thread.titleLocked && !thread.titleGenerated) {
+          await maybeGenerateTitle(thread, trimmed, instantTimeReply);
+        }
+        return;
+      }
 
       const pending = { role: "assistant", content: "Thinking..." };
       thread.messages.push(pending);
@@ -1412,11 +1546,13 @@
 
     const savedTheme = localStorage.getItem(THEME_KEY);
     if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+    updateClockPill();
+    syncNetworkTime();
+    setInterval(updateClockPill, 30000);
+    setInterval(syncNetworkTime, 15 * 60 * 1000);
     renderVoiceSlides();
     renderAll();
     if (!userName) openNameModal(false);
   </script>
 </body>
 </html>
-
-```
