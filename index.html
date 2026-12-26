@@ -24,6 +24,7 @@
       --accent-soft: rgba(168, 199, 250, 0.14);
       --code-bg: #0e0e0f;
       --danger: #f28b82;
+      --ok: #81c995;
       --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
     }
 
@@ -42,6 +43,7 @@
       --accent-soft: rgba(26, 115, 232, 0.1);
       --code-bg: #1e1f20;
       --danger: #d93025;
+      --ok: #137333;
       --shadow: 0 6px 22px rgba(0, 0, 0, 0.08);
     }
 
@@ -143,10 +145,17 @@
     .voice-pill-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
     .clock-pill {
-      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
-      border-radius: 999px; padding: 5px 11px; font-size: 0.76rem; font-weight: 500;
-      white-space: nowrap;
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 11px; font-size: 0.75rem; font-weight: 500;
+      white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+      font-variant-numeric: tabular-nums;
     }
+    .clock-dot {
+      width: 7px; height: 7px; border-radius: 999px; background: var(--muted);
+      flex-shrink: 0;
+    }
+    .clock-dot.synced { background: var(--ok); }
+    .clock-src { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 
     .main {
       flex: 1; display: flex; flex-direction: column; min-width: 0;
@@ -488,7 +497,11 @@
           <span class="header-title" id="activeTitle" title="Click to rename chat">Nova</span>
         </div>
         <div class="header-right">
-          <span class="clock-pill" id="liveClockPill" title="Current synced date and time"></span>
+          <span class="clock-pill" id="liveClockPill" title="Synced server time with device fallback">
+            <span class="clock-dot" id="clockDot"></span>
+            <span id="clockText">--:--:--</span>
+            <span class="clock-src" id="clockSrc">Device</span>
+          </span>
           <button class="voice-pill-btn" id="openVoiceBtn" type="button" title="Browse and choose a voice">🔊 <span id="activeVoiceLabel">Voices</span></button>
           <select id="personaSelect" aria-label="Choose mode">
             <option value="You are Nova, a fast track everyday life AI. Keep answers warm, clear, natural, and practical.">Fast Track</option>
@@ -529,8 +542,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "nova_threads_v9";
-    const THEME_KEY = "nova_theme_v9";
+    const STORAGE_KEY = "nova_threads_v10";
+    const THEME_KEY = "nova_theme_v10";
     const NAME_KEY = "nova_user_name_v1";
     const VOICE_KEY = "nova_voice_preset_v1";
     const API_ENDPOINT = "/.netlify/functions/nova";
@@ -575,11 +588,12 @@
     ];
 
     const WORLD_TIME_ZONES = [
-      { names: ["ghana", "accra", "tema", "kumasi"], tz: "Africa/Accra", label: "Ghana (Accra)" },
+      { names: ["ghana", "accra", "tema", "kumasi", "borteyman"], tz: "Africa/Accra", label: "Ghana (Accra)" },
       { names: ["nigeria", "lagos", "abuja"], tz: "Africa/Lagos", label: "Nigeria (Lagos)" },
       { names: ["south africa", "johannesburg", "cape town"], tz: "Africa/Johannesburg", label: "South Africa" },
       { names: ["kenya", "nairobi"], tz: "Africa/Nairobi", label: "Kenya (Nairobi)" },
       { names: ["egypt", "cairo"], tz: "Africa/Cairo", label: "Egypt (Cairo)" },
+      { names: ["morocco", "casablanca"], tz: "Africa/Casablanca", label: "Morocco" },
       { names: ["uk", "united kingdom", "england", "britain", "london"], tz: "Europe/London", label: "United Kingdom (London)" },
       { names: ["france", "paris"], tz: "Europe/Paris", label: "France (Paris)" },
       { names: ["germany", "berlin"], tz: "Europe/Berlin", label: "Germany (Berlin)" },
@@ -612,7 +626,10 @@
     const stagedRow = document.getElementById("stagedRow");
     const stagedImg = document.getElementById("stagedImg");
     const stagedName = document.getElementById("stagedName");
-    const liveClockPill = document.getElementById("liveClockPill");
+
+    const clockDot = document.getElementById("clockDot");
+    const clockText = document.getElementById("clockText");
+    const clockSrc = document.getElementById("clockSrc");
 
     const nameOverlay = document.getElementById("nameOverlay");
     const nameForm = document.getElementById("nameForm");
@@ -638,7 +655,10 @@
     let speakingTarget = null;
     let speechTimer = null;
     let audioCtx = null;
+
     let clockOffsetMs = 0;
+    let timeSourceLabel = "Device clock";
+    let isClockSynced = false;
 
     let dragPointerId = null;
     let dragStartX = 0;
@@ -653,21 +673,53 @@
     }
 
     async function syncNetworkTime() {
-      const endpoints = [API_ENDPOINT, window.location.href];
-      for (const url of endpoints) {
-        try {
-          const res = await fetch(url, { method: "HEAD", cache: "no-store" });
-          const headerDate = res.headers.get("date");
-          if (headerDate) {
-            const serverMs = Date.parse(headerDate);
-            if (!Number.isNaN(serverMs)) {
-              clockOffsetMs = serverMs - Date.now();
+      try {
+        const res = await fetch(`${API_ENDPOINT}?action=time`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data.serverTime) {
+            const ms = Date.parse(data.serverTime);
+            if (!Number.isNaN(ms)) {
+              clockOffsetMs = ms - Date.now();
+              isClockSynced = true;
+              timeSourceLabel = "Netlify server time";
               updateClockPill();
-              return;
+              return true;
             }
           }
-        } catch {}
-      }
+          const headerDate = res.headers.get("date");
+          if (headerDate) {
+            const ms = Date.parse(headerDate);
+            if (!Number.isNaN(ms)) {
+              clockOffsetMs = ms - Date.now();
+              isClockSynced = true;
+              timeSourceLabel = "HTTP Date header";
+              updateClockPill();
+              return true;
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const res = await fetch(window.location.href, { method: "HEAD", cache: "no-store" });
+        const headerDate = res.headers.get("date");
+        if (headerDate) {
+          const ms = Date.parse(headerDate);
+          if (!Number.isNaN(ms)) {
+            clockOffsetMs = ms - Date.now();
+            isClockSynced = true;
+            timeSourceLabel = "HTTP Date header";
+            updateClockPill();
+            return true;
+          }
+        }
+      } catch {}
+
+      isClockSynced = false;
+      timeSourceLabel = "Device clock";
+      updateClockPill();
+      return false;
     }
 
     function formatInTimeZone(date, timeZone) {
@@ -691,38 +743,34 @@
       if (!asksTime) return null;
 
       const now = getPresentDate();
+      const sourceNote = isClockSynced ? `synced via ${timeSourceLabel}` : "reading from your device clock";
+
       for (const entry of WORLD_TIME_ZONES) {
         if (entry.names.some(n => new RegExp(`\\b${n}\\b`, "i").test(q))) {
           const formatted = formatInTimeZone(now, entry.tz);
-          return `Right now in **${entry.label}** (${entry.tz}), it is **${formatted}**.`;
+          return `Right now in **${entry.label}** (\`${entry.tz}\`), it is **${formatted}** _(${sourceNote})_.`;
         }
       }
 
       if (/\b(what('?s| is) the (time|date)|what time is it|today'?s date|current time)\b/.test(q)) {
         const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
         const formatted = formatInTimeZone(now, localTz);
-        return `Right now (${localTz}), it is **${formatted}**.`;
+        return `Right now (\`${localTz}\`), it is **${formatted}** _(${sourceNote})_.`;
       }
       return null;
     }
 
-    function getCurrentDateContext() {
-      const now = getPresentDate();
-      const utcString = now.toUTCString();
-      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      const localFormatted = formatInTimeZone(now, localTz);
-      return `Authoritative current UTC time: ${utcString}. User's local time (${localTz}): ${localFormatted}. Always compute any country/city's date and time accurately from this UTC timestamp using its current IANA timezone offset.`;
-    }
-
     function updateClockPill() {
       const now = getPresentDate();
-      liveClockPill.textContent = now.toLocaleString("en-US", {
+      clockText.textContent = now.toLocaleString("en-US", {
         month: "short",
         day: "numeric",
-        year: "numeric",
         hour: "numeric",
-        minute: "2-digit"
+        minute: "2-digit",
+        second: "2-digit"
       });
+      clockDot.classList.toggle("synced", isClockSynced);
+      clockSrc.textContent = isClockSynced ? "Synced" : "Device";
     }
 
     function createThread() {
@@ -1040,6 +1088,7 @@
       work = escapeHtml(work)
         .replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>')
         .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/_([^_\n]+)_/g, "<em>$1</em>")
         .replace(/\n/g, "<br>");
       return work.replace(/@@CODEBLOCK_(\d+)@@/g, (_, i) => {
         const b = blocks[Number(i)];
@@ -1120,7 +1169,7 @@
       if (!thread.messages.length) {
         const greetingName = userName ? `, ${userName}` : "";
         const starters = [
-          ["World clock", "Check live time in any country", "What is the date and time in Japan right now?"],
+          ["World clock", "Check synced time in any country", "What is the date and time in Japan right now?"],
           ["Study & prep", "Break down a topic and quiz me", "Break down percentages and fractions with 3 quick practice problems."],
           ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."]
         ];
@@ -1243,7 +1292,7 @@
         .map(x => ({ role: x.role, content: x.content }));
 
       const last = messages[messages.length - 1];
-      const baseInstruction = `${personaSelect.value} ${getCurrentDateContext()} Use relevant emojis naturally when they add clarity or warmth, without overdoing them. Do not address the user by name in replies. Reply directly with ONLY your final message—never include thinking notes, scratchpads, or persona labels.`;
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
       const res = await fetch(API_ENDPOINT, {
         method: "POST",
@@ -1253,13 +1302,21 @@
           message: last ? last.content : "",
           messages: cleanMessages,
           history: cleanMessages,
-          currentDate: getPresentDate().toISOString(),
-          systemInstruction: baseInstruction,
-          persona: baseInstruction,
+          timeZone,
+          persona: personaSelect.value,
           image: last && last.imageData ? last.imageData : null
         })
       });
       const data = await res.json().catch(() => ({}));
+      if (data.serverTime) {
+        const ms = Date.parse(data.serverTime);
+        if (!Number.isNaN(ms)) {
+          clockOffsetMs = ms - Date.now();
+          isClockSynced = true;
+          timeSourceLabel = "Netlify server time";
+          updateClockPill();
+        }
+      }
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       return data;
     }
@@ -1548,7 +1605,7 @@
     if (savedTheme) document.documentElement.dataset.theme = savedTheme;
     updateClockPill();
     syncNetworkTime();
-    setInterval(updateClockPill, 30000);
+    setInterval(updateClockPill, 1000);
     setInterval(syncNetworkTime, 15 * 60 * 1000);
     renderVoiceSlides();
     renderAll();
