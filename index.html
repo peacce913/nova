@@ -150,10 +150,7 @@
       white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
       font-variant-numeric: tabular-nums;
     }
-    .clock-dot {
-      width: 7px; height: 7px; border-radius: 999px; background: var(--muted);
-      flex-shrink: 0;
-    }
+    .clock-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--muted); flex-shrink: 0; }
     .clock-dot.synced { background: var(--ok); }
     .clock-src { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 
@@ -549,67 +546,10 @@
     const API_ENDPOINT = "/.netlify/functions/nova";
 
     const VOICE_PRESETS = [
-      {
-        id: "breeze",
-        name: "Breeze",
-        description: "Warm, clear, and balanced—great for everyday answers, summaries, and quick check-ins.",
-        rate: 1.0,
-        pitch: 1.05,
-        sample: "Hey there, this is Breeze. I keep replies clear, friendly, and easy to follow.",
-        hints: ["natural", "online", "samantha", "aria", "google us english"]
-      },
-      {
-        id: "tutor",
-        name: "Coach",
-        description: "Steady and unhurried pacing designed for study breakdowns, step-by-step math, and practice quizzes.",
-        rate: 0.94,
-        pitch: 0.98,
-        sample: "Hi, I'm Coach. Let's take it one step at a time until every concept clicks.",
-        hints: ["jenny", "libby", "daniel", "google uk english female"]
-      },
-      {
-        id: "spark",
-        name: "Spark",
-        description: "Crisp and upbeat with a slightly livelier cadence for brainstorming, ideas, and fast notes.",
-        rate: 1.08,
-        pitch: 1.12,
-        sample: "Spark here—ready to turn rough ideas into clean plans and sharp drafts.",
-        hints: ["sonia", "ava", "google uk english male"]
-      },
-      {
-        id: "tide",
-        name: "Tide",
-        description: "Soft and calm tone for winding down, journaling prompts, and low-pressure reading.",
-        rate: 0.9,
-        pitch: 0.92,
-        sample: "This is Tide. Calm, quiet pacing for reading longer notes out loud.",
-        hints: ["guy", "ryan", "moira", "alex"]
-      }
-    ];
-
-    const WORLD_TIME_ZONES = [
-      { names: ["ghana", "accra", "tema", "kumasi", "borteyman"], tz: "Africa/Accra", label: "Ghana (Accra)" },
-      { names: ["nigeria", "lagos", "abuja"], tz: "Africa/Lagos", label: "Nigeria (Lagos)" },
-      { names: ["south africa", "johannesburg", "cape town"], tz: "Africa/Johannesburg", label: "South Africa" },
-      { names: ["kenya", "nairobi"], tz: "Africa/Nairobi", label: "Kenya (Nairobi)" },
-      { names: ["egypt", "cairo"], tz: "Africa/Cairo", label: "Egypt (Cairo)" },
-      { names: ["morocco", "casablanca"], tz: "Africa/Casablanca", label: "Morocco" },
-      { names: ["uk", "united kingdom", "england", "britain", "london"], tz: "Europe/London", label: "United Kingdom (London)" },
-      { names: ["france", "paris"], tz: "Europe/Paris", label: "France (Paris)" },
-      { names: ["germany", "berlin"], tz: "Europe/Berlin", label: "Germany (Berlin)" },
-      { names: ["spain", "madrid"], tz: "Europe/Madrid", label: "Spain (Madrid)" },
-      { names: ["italy", "rome"], tz: "Europe/Rome", label: "Italy (Rome)" },
-      { names: ["usa", "united states", "us", "new york", "nyc", "miami", "atlanta"], tz: "America/New_York", label: "United States (Eastern Time)" },
-      { names: ["chicago", "texas", "dallas"], tz: "America/Chicago", label: "United States (Central Time)" },
-      { names: ["los angeles", "la", "california", "san francisco"], tz: "America/Los_Angeles", label: "United States (Pacific Time)" },
-      { names: ["canada", "toronto"], tz: "America/Toronto", label: "Canada (Toronto)" },
-      { names: ["brazil", "sao paulo", "rio"], tz: "America/Sao_Paulo", label: "Brazil (São Paulo)" },
-      { names: ["uae", "dubai", "abu dhabi"], tz: "Asia/Dubai", label: "UAE (Dubai)" },
-      { names: ["india", "delhi", "mumbai", "bangalore"], tz: "Asia/Kolkata", label: "India" },
-      { names: ["china", "beijing", "shanghai"], tz: "Asia/Shanghai", label: "China" },
-      { names: ["japan", "tokyo"], tz: "Asia/Tokyo", label: "Japan (Tokyo)" },
-      { names: ["south korea", "korea", "seoul"], tz: "Asia/Seoul", label: "South Korea (Seoul)" },
-      { names: ["australia", "sydney"], tz: "Australia/Sydney", label: "Australia (Sydney)" }
+      { id: "breeze", name: "Breeze", description: "Warm, clear, and balanced—great for everyday answers, summaries, and quick check-ins.", rate: 1.0, pitch: 1.05, sample: "Hey there, this is Breeze. I keep replies clear, friendly, and easy to follow.", hints: ["natural", "online", "samantha", "aria", "google us english"] },
+      { id: "tutor", name: "Coach", description: "Steady and unhurried pacing designed for study breakdowns, step-by-step math, and practice quizzes.", rate: 0.94, pitch: 0.98, sample: "Hi, I'm Coach. Let's take it one step at a time until every concept clicks.", hints: ["jenny", "libby", "daniel", "google uk english female"] },
+      { id: "spark", name: "Spark", description: "Crisp and upbeat with a slightly livelier cadence for brainstorming, ideas, and fast notes.", rate: 1.08, pitch: 1.12, sample: "Spark here—ready to turn rough ideas into clean plans and sharp drafts.", hints: ["sonia", "ava", "google uk english male"] },
+      { id: "tide", name: "Tide", description: "Soft and calm tone for winding down, journaling prompts, and low-pressure reading.", rate: 0.9, pitch: 0.92, sample: "This is Tide. Calm, quiet pacing for reading longer notes out loud.", hints: ["guy", "ryan", "moira", "alex"] }
     ];
 
     const sidebar = document.getElementById("sidebar");
@@ -657,7 +597,6 @@
     let audioCtx = null;
 
     let clockOffsetMs = 0;
-    let timeSourceLabel = "Device clock";
     let isClockSynced = false;
 
     let dragPointerId = null;
@@ -672,31 +611,29 @@
       return new Date(Date.now() + clockOffsetMs);
     }
 
+    function applyServerTime(isoString) {
+      if (!isoString) return;
+      const ms = Date.parse(isoString);
+      if (!Number.isNaN(ms)) {
+        clockOffsetMs = ms - Date.now();
+        isClockSynced = true;
+        updateClockPill();
+      }
+    }
+
     async function syncNetworkTime() {
       try {
         const res = await fetch(`${API_ENDPOINT}?action=time`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           if (data.serverTime) {
-            const ms = Date.parse(data.serverTime);
-            if (!Number.isNaN(ms)) {
-              clockOffsetMs = ms - Date.now();
-              isClockSynced = true;
-              timeSourceLabel = "Netlify server time";
-              updateClockPill();
-              return true;
-            }
+            applyServerTime(data.serverTime);
+            return true;
           }
           const headerDate = res.headers.get("date");
           if (headerDate) {
-            const ms = Date.parse(headerDate);
-            if (!Number.isNaN(ms)) {
-              clockOffsetMs = ms - Date.now();
-              isClockSynced = true;
-              timeSourceLabel = "HTTP Date header";
-              updateClockPill();
-              return true;
-            }
+            applyServerTime(headerDate);
+            return true;
           }
         }
       } catch {}
@@ -705,59 +642,14 @@
         const res = await fetch(window.location.href, { method: "HEAD", cache: "no-store" });
         const headerDate = res.headers.get("date");
         if (headerDate) {
-          const ms = Date.parse(headerDate);
-          if (!Number.isNaN(ms)) {
-            clockOffsetMs = ms - Date.now();
-            isClockSynced = true;
-            timeSourceLabel = "HTTP Date header";
-            updateClockPill();
-            return true;
-          }
+          applyServerTime(headerDate);
+          return true;
         }
       } catch {}
 
       isClockSynced = false;
-      timeSourceLabel = "Device clock";
       updateClockPill();
       return false;
-    }
-
-    function formatInTimeZone(date, timeZone) {
-      return new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-        timeZoneName: "short"
-      }).format(date);
-    }
-
-    function detectWorldTimeReply(text) {
-      const q = (text || "").toLowerCase();
-      const asksTime = /\b(time|date|day|today|clock)\b/.test(q);
-      if (!asksTime) return null;
-
-      const now = getPresentDate();
-      const sourceNote = isClockSynced ? `synced via ${timeSourceLabel}` : "reading from your device clock";
-
-      for (const entry of WORLD_TIME_ZONES) {
-        if (entry.names.some(n => new RegExp(`\\b${n}\\b`, "i").test(q))) {
-          const formatted = formatInTimeZone(now, entry.tz);
-          return `Right now in **${entry.label}** (\`${entry.tz}\`), it is **${formatted}** _(${sourceNote})_.`;
-        }
-      }
-
-      if (/\b(what('?s| is) the (time|date)|what time is it|today'?s date|current time)\b/.test(q)) {
-        const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-        const formatted = formatInTimeZone(now, localTz);
-        return `Right now (\`${localTz}\`), it is **${formatted}** _(${sourceNote})_.`;
-      }
-      return null;
     }
 
     function updateClockPill() {
@@ -787,11 +679,7 @@
       try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
         if (parsed && Array.isArray(parsed.threads) && parsed.threads.length) {
-          parsed.threads = parsed.threads.map(t => ({
-            titleLocked: false,
-            titleGenerated: false,
-            ...t
-          }));
+          parsed.threads = parsed.threads.map(t => ({ titleLocked: false, titleGenerated: false, ...t }));
           return parsed;
         }
       } catch {}
@@ -874,7 +762,6 @@
     function speakText(text, preset, target) {
       const cleaned = cleanSpeechText(text);
       if (!cleaned) return;
-
       const isSame = speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id;
       stopSpeech(true);
       if (isSame) return;
@@ -889,41 +776,27 @@
       updateVoiceModalButtons();
       updateListenButtonsInDOM();
 
-      const launchUtterance = () => {
+      setTimeout(() => {
         const utter = new SpeechSynthesisUtterance(cleaned);
         const sysVoice = pickSystemVoice(preset);
-        if (sysVoice) {
-          utter.voice = sysVoice;
-          utter.lang = sysVoice.lang || "en-US";
-        } else {
-          utter.lang = "en-US";
-        }
+        if (sysVoice) { utter.voice = sysVoice; utter.lang = sysVoice.lang || "en-US"; }
+        else { utter.lang = "en-US"; }
         utter.rate = preset.rate;
         utter.pitch = preset.pitch;
         utter.volume = 1;
 
         let started = false;
-        utter.onstart = () => {
-          started = true;
-          voiceStatus.textContent = `Playing ${preset.name}${sysVoice ? ` (${sysVoice.name})` : ""}...`;
-        };
+        utter.onstart = () => { started = true; voiceStatus.textContent = `Playing ${preset.name}...`; };
         utter.onend = () => {
           clearTimeout(speechTimer);
           if (speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
-            speakingTarget = null;
-            voiceStatus.textContent = "";
-            updateVoiceModalButtons();
-            updateListenButtonsInDOM();
+            speakingTarget = null; voiceStatus.textContent = ""; updateVoiceModalButtons(); updateListenButtonsInDOM();
           }
         };
         utter.onerror = (e) => {
           clearTimeout(speechTimer);
           if (e && e.error === "interrupted") return;
-          speakingTarget = null;
-          playFallbackChime(preset);
-          voiceStatus.textContent = "Device TTS didn't play—tone preview played instead.";
-          updateVoiceModalButtons();
-          updateListenButtonsInDOM();
+          speakingTarget = null; playFallbackChime(preset); updateVoiceModalButtons(); updateListenButtonsInDOM();
         };
 
         try {
@@ -932,31 +805,20 @@
           speechTimer = setTimeout(() => {
             if (!started && speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
               playFallbackChime(preset);
-              voiceStatus.textContent = "No TTS voice installed/active—tone preview played.";
             }
           }, 1600);
         } catch {
-          speakingTarget = null;
-          playFallbackChime(preset);
-          voiceStatus.textContent = "Couldn't start TTS—tone preview played.";
-          updateVoiceModalButtons();
-          updateListenButtonsInDOM();
+          speakingTarget = null; playFallbackChime(preset); updateVoiceModalButtons(); updateListenButtonsInDOM();
         }
-      };
-
-      setTimeout(launchUtterance, 60);
+      }, 60);
     }
 
-    function updateVoiceLabel() {
-      activeVoiceLabel.textContent = getPresetById(selectedVoiceId).name;
-    }
-
+    function updateVoiceLabel() { activeVoiceLabel.textContent = getPresetById(selectedVoiceId).name; }
     function updateVoiceModalButtons() {
       const slidePreset = VOICE_PRESETS[slideIndex];
       const isSelected = slidePreset.id === selectedVoiceId;
       chooseVoiceBtn.textContent = isSelected ? "Selected ✓" : "Choose voice";
       chooseVoiceBtn.classList.toggle("selected", isSelected);
-
       voiceTrack.querySelectorAll(".voice-play-btn").forEach(btn => {
         const active = speakingTarget && speakingTarget.kind === "preview" && speakingTarget.id === btn.dataset.voiceId;
         btn.classList.toggle("playing", Boolean(active));
@@ -964,10 +826,7 @@
       });
     }
 
-    function setTrackOffset(extraPx = 0) {
-      voiceTrack.style.transform = `translateX(calc(-${slideIndex * 100}% + ${extraPx}px))`;
-    }
-
+    function setTrackOffset(extraPx = 0) { voiceTrack.style.transform = `translateX(calc(-${slideIndex * 100}% + ${extraPx}px))`; }
     function renderVoiceSlides() {
       voiceTrack.innerHTML = VOICE_PRESETS.map(v => `
         <div class="voice-slide">
@@ -978,37 +837,22 @@
           <p class="voice-desc">${escapeHtml(v.description)}</p>
         </div>
       `).join("");
-
       voiceTrack.querySelectorAll(".voice-play-btn").forEach(btn => {
-        btn.onclick = () => {
-          const preset = getPresetById(btn.dataset.voiceId);
-          speakText(preset.sample, preset, { kind: "preview", id: preset.id });
-        };
+        btn.onclick = () => { const preset = getPresetById(btn.dataset.voiceId); speakText(preset.sample, preset, { kind: "preview", id: preset.id }); };
       });
-
-      voiceDots.innerHTML = VOICE_PRESETS.map((v, i) => `
-        <button class="voice-dot ${i === slideIndex ? "active" : ""}" type="button" aria-label="Go to ${escapeHtml(v.name)}"></button>
-      `).join("");
-
-      voiceDots.querySelectorAll(".voice-dot").forEach((dot, i) => {
-        dot.onclick = () => goToSlide(i);
-      });
-
+      voiceDots.innerHTML = VOICE_PRESETS.map((v, i) => `<button class="voice-dot ${i === slideIndex ? "active" : ""}" type="button" aria-label="Go to ${escapeHtml(v.name)}"></button>`).join("");
+      voiceDots.querySelectorAll(".voice-dot").forEach((dot, i) => { dot.onclick = () => goToSlide(i); });
       goToSlide(slideIndex);
     }
 
     function goToSlide(index) {
       const nextIndex = (index + VOICE_PRESETS.length) % VOICE_PRESETS.length;
-      if (nextIndex !== slideIndex && speakingTarget && speakingTarget.kind === "preview") {
-        stopSpeech();
-      }
+      if (nextIndex !== slideIndex && speakingTarget && speakingTarget.kind === "preview") stopSpeech();
       slideIndex = nextIndex;
       voiceTrack.classList.remove("dragging");
       setTrackOffset(0);
       voiceCounter.textContent = `Slide ${slideIndex + 1} of ${VOICE_PRESETS.length}`;
-      voiceDots.querySelectorAll(".voice-dot").forEach((dot, i) => {
-        dot.classList.toggle("active", i === slideIndex);
-      });
+      voiceDots.querySelectorAll(".voice-dot").forEach((dot, i) => dot.classList.toggle("active", i === slideIndex));
       updateVoiceModalButtons();
     }
 
@@ -1020,13 +864,8 @@
     }
 
     function updateProfileUI() {
-      if (userName) {
-        sidebarUserName.textContent = userName;
-        avatarInitial.textContent = userName.charAt(0).toUpperCase();
-      } else {
-        sidebarUserName.textContent = "Set your name";
-        avatarInitial.textContent = "?";
-      }
+      if (userName) { sidebarUserName.textContent = userName; avatarInitial.textContent = userName.charAt(0).toUpperCase(); }
+      else { sidebarUserName.textContent = "Set your name"; avatarInitial.textContent = "?"; }
       updateVoiceLabel();
     }
 
@@ -1043,28 +882,17 @@
     }
 
     async function maybeGenerateTitle(thread, userText, assistantText) {
-      if (!thread || thread.titleLocked) return;
-      if (thread.titleGenerated && thread.title !== "New chat") return;
-
+      if (!thread || thread.titleLocked || (thread.titleGenerated && thread.title !== "New chat")) return;
       try {
         const res = await fetch(API_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "generate_title",
-            userMessage: userText,
-            assistantMessage: assistantText
-          })
+          body: JSON.stringify({ action: "generate_title", userMessage: userText, assistantMessage: assistantText })
         });
         const data = await res.json().catch(() => ({}));
+        if (data.serverTime) applyServerTime(data.serverTime);
         if (!res.ok) return;
-
-        const cleanTitle = String(data.title || "")
-          .replace(/[\r\n]+/g, " ")
-          .replace(/^["'“”]+|["'“”]+$/g, "")
-          .trim()
-          .slice(0, 48);
-
+        const cleanTitle = String(data.title || "").replace(/[\r\n]+/g, " ").replace(/^["'“”]+|["'“”]+$/g, "").trim().slice(0, 48);
         if (cleanTitle && !thread.titleLocked) {
           thread.title = cleanTitle;
           thread.titleGenerated = true;
@@ -1074,10 +902,7 @@
       } catch {}
     }
 
-    function escapeHtml(s) {
-      return s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-    }
-
+    function escapeHtml(s) { return s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
     function formatMarkdown(text) {
       const blocks = [];
       let work = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
@@ -1099,17 +924,8 @@
     async function copyText(text, btn) {
       try {
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
-        else {
-          const ta = document.createElement("textarea");
-          ta.value = text;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          ta.remove();
-        }
-        const orig = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = orig; }, 1300);
+        else { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+        const orig = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = orig; }, 1300);
       } catch { btn.textContent = "Failed"; }
     }
 
@@ -1118,44 +934,20 @@
       state.threads.forEach(t => {
         const row = document.createElement("div");
         row.className = "thread-row" + (t.id === state.activeId ? " active" : "");
-
         const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "thread-title";
-        btn.textContent = t.title || "New chat";
-        btn.onclick = () => {
-          stopSpeech(true);
-          state.activeId = t.id;
-          saveState();
-          renderAll();
-          if (window.innerWidth <= 820) closeSidebar();
-        };
-
+        btn.type = "button"; btn.className = "thread-title"; btn.textContent = t.title || "New chat";
+        btn.onclick = () => { stopSpeech(true); state.activeId = t.id; saveState(); renderAll(); if (window.innerWidth <= 820) closeSidebar(); };
         const ren = document.createElement("button");
-        ren.type = "button";
-        ren.className = "rename-btn";
-        ren.textContent = "✎";
-        ren.title = "Rename chat";
+        ren.type = "button"; ren.className = "rename-btn"; ren.textContent = "✎"; ren.title = "Rename chat";
         ren.onclick = (e) => { e.stopPropagation(); renameThread(t); };
-
         const del = document.createElement("button");
-        del.type = "button";
-        del.className = "del-btn";
-        del.textContent = "✕";
-        del.title = "Delete chat";
+        del.type = "button"; del.className = "del-btn"; del.textContent = "✕"; del.title = "Delete chat";
         del.onclick = () => {
           state.threads = state.threads.filter(x => x.id !== t.id);
-          if (!state.threads.length) {
-            const nid = createThread();
-            state.threads.push(nid);
-            state.activeId = nid.id;
-          } else if (state.activeId === t.id) {
-            state.activeId = state.threads[0].id;
-          }
-          saveState();
-          renderAll();
+          if (!state.threads.length) { const nid = createThread(); state.threads.push(nid); state.activeId = nid.id; }
+          else if (state.activeId === t.id) state.activeId = state.threads[0].id;
+          saveState(); renderAll();
         };
-
         row.append(btn, ren, del);
         threadsList.appendChild(row);
       });
@@ -1165,114 +957,70 @@
       const thread = getActiveThread();
       activeTitle.textContent = thread.title === "New chat" ? "Nova" : thread.title;
       chatScroll.innerHTML = "";
-
       if (!thread.messages.length) {
         const greetingName = userName ? `, ${userName}` : "";
         const starters = [
-          ["World clock", "Check synced time in any country", "What is the date and time in Japan right now?"],
+          ["World clock", "Check synced time via Nova's API", "What is the date and time in Ghana right now?"],
           ["Study & prep", "Break down a topic and quiz me", "Break down percentages and fractions with 3 quick practice problems."],
           ["Build & code", "Draft a clean web snippet", "Write a sleek dark-mode CSS card component with rounded corners."]
         ];
         chatScroll.innerHTML = `
           <div class="welcome">
-            <div class="welcome-greeting">
-              <h1>Hello${escapeHtml(greetingName)}</h1>
-              <p>How can I help you today? ✨</p>
-            </div>
+            <div class="welcome-greeting"><h1>Hello${escapeHtml(greetingName)}</h1><p>How can I help you today? ✨</p></div>
             <div class="starter-grid">
-              ${starters.map(([k, d, p]) => `
-                <button class="starter-card" type="button" data-prompt="${escapeHtml(p)}">
-                  <strong>${escapeHtml(k)}</strong>
-                  <span>${escapeHtml(d)}</span>
-                </button>
-              `).join("")}
+              ${starters.map(([k, d, p]) => `<button class="starter-card" type="button" data-prompt="${escapeHtml(p)}"><strong>${escapeHtml(k)}</strong><span>${escapeHtml(d)}</span></button>`).join("")}
             </div>
           </div>
         `;
-        chatScroll.querySelectorAll(".starter-card").forEach(card => {
-          card.onclick = () => sendMessage(card.dataset.prompt);
-        });
+        chatScroll.querySelectorAll(".starter-card").forEach(card => { card.onclick = () => sendMessage(card.dataset.prompt); });
         return;
       }
 
       thread.messages.forEach((m, idx) => {
         const wrap = document.createElement("div");
         wrap.className = "msg-wrap" + (m.role === "user" ? " user-wrap" : "");
-
         const msg = document.createElement("div");
         msg.className = "msg " + m.role;
-
         if (m.role === "assistant") {
-          const av = document.createElement("div");
-          av.className = "ai-avatar";
-          msg.appendChild(av);
-
-          const body = document.createElement("div");
-          body.className = "ai-body";
-          body.innerHTML = formatMarkdown(m.content || "");
+          const av = document.createElement("div"); av.className = "ai-avatar"; msg.appendChild(av);
+          const body = document.createElement("div"); body.className = "ai-body"; body.innerHTML = formatMarkdown(m.content || "");
           body.querySelectorAll(".code-copy").forEach(btn => {
             const code = btn.closest(".code-block").querySelector("code").textContent;
             btn.onclick = () => copyText(code, btn);
           });
           msg.appendChild(body);
         } else {
-          if (m.imageData) {
-            const img = document.createElement("img");
-            img.src = m.imageData;
-            img.className = "attach-preview";
-            img.alt = "Attached image";
-            msg.appendChild(img);
-          }
-          const span = document.createElement("span");
-          span.textContent = m.content;
-          msg.appendChild(span);
+          if (m.imageData) { const img = document.createElement("img"); img.src = m.imageData; img.className = "attach-preview"; img.alt = "Attached image"; msg.appendChild(img); }
+          const span = document.createElement("span"); span.textContent = m.content; msg.appendChild(span);
         }
-
         wrap.appendChild(msg);
 
-        const actions = document.createElement("div");
-        actions.className = "msg-actions";
-
+        const actions = document.createElement("div"); actions.className = "msg-actions";
         if (m.role === "assistant" && !isPlaceholderMessage(m)) {
           const msgKey = `${thread.id}_${idx}`;
           const isSpeaking = speakingTarget && speakingTarget.kind === "msg" && speakingTarget.id === msgKey;
           const listenBtn = document.createElement("button");
-          listenBtn.type = "button";
-          listenBtn.className = "mini-btn" + (isSpeaking ? " speaking" : "");
-          listenBtn.dataset.msgKey = msgKey;
+          listenBtn.type = "button"; listenBtn.className = "mini-btn" + (isSpeaking ? " speaking" : ""); listenBtn.dataset.msgKey = msgKey;
           listenBtn.textContent = isSpeaking ? "Stop audio" : "Listen";
           listenBtn.onclick = () => speakText(m.content, getPresetById(selectedVoiceId), { kind: "msg", id: msgKey });
           actions.appendChild(listenBtn);
         }
-
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.className = "mini-btn";
-        copyBtn.textContent = "Copy";
+        const copyBtn = document.createElement("button"); copyBtn.type = "button"; copyBtn.className = "mini-btn"; copyBtn.textContent = "Copy";
         copyBtn.onclick = () => copyText(m.content || "", copyBtn);
         actions.appendChild(copyBtn);
 
         if (m.role === "assistant" && idx === thread.messages.length - 1 && !activeController) {
-          const regen = document.createElement("button");
-          regen.type = "button";
-          regen.className = "mini-btn";
-          regen.textContent = "Regenerate";
+          const regen = document.createElement("button"); regen.type = "button"; regen.className = "mini-btn"; regen.textContent = "Regenerate";
           regen.onclick = () => regenerateLast();
           actions.appendChild(regen);
         }
-
         wrap.appendChild(actions);
         chatScroll.appendChild(wrap);
       });
       chatScroll.scrollTop = chatScroll.scrollHeight;
     }
 
-    function renderAll() {
-      updateProfileUI();
-      updateClockPill();
-      renderThreads();
-      renderChat();
-    }
+    function renderAll() { updateProfileUI(); updateClockPill(); renderThreads(); renderChat(); }
 
     function isPlaceholderMessage(msg) {
       if (!msg || typeof msg.content !== "string") return true;
@@ -1286,11 +1034,7 @@
     }
 
     async function callNova(messages, signal) {
-      const cleanMessages = messages
-        .filter(x => !isPlaceholderMessage(x))
-        .slice(-20)
-        .map(x => ({ role: x.role, content: x.content }));
-
+      const cleanMessages = messages.filter(x => !isPlaceholderMessage(x)).slice(-20).map(x => ({ role: x.role, content: x.content }));
       const last = messages[messages.length - 1];
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
@@ -1308,15 +1052,7 @@
         })
       });
       const data = await res.json().catch(() => ({}));
-      if (data.serverTime) {
-        const ms = Date.parse(data.serverTime);
-        if (!Number.isNaN(ms)) {
-          clockOffsetMs = ms - Date.now();
-          isClockSynced = true;
-          timeSourceLabel = "Netlify server time";
-          updateClockPill();
-        }
-      }
+      if (data.serverTime) applyServerTime(data.serverTime);
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       return data;
     }
@@ -1334,20 +1070,9 @@
       });
       if (thread.title === "New chat" && trimmed) thread.title = trimmed.slice(0, 32);
 
-      const instantTimeReply = !stagedImage ? detectWorldTimeReply(trimmed) : null;
       clearStagedImage();
       promptInput.value = "";
       autoResize();
-
-      if (instantTimeReply) {
-        thread.messages.push({ role: "assistant", content: instantTimeReply });
-        saveState();
-        renderAll();
-        if (!thread.titleLocked && !thread.titleGenerated) {
-          await maybeGenerateTitle(thread, trimmed, instantTimeReply);
-        }
-        return;
-      }
 
       const pending = { role: "assistant", content: "Thinking..." };
       thread.messages.push(pending);
@@ -1383,27 +1108,19 @@
       const thread = getActiveThread();
       if (thread.messages.length < 2) return;
       if (thread.messages[thread.messages.length - 1].role === "assistant") thread.messages.pop();
-
       const pending = { role: "assistant", content: "Regenerating..." };
       thread.messages.push(pending);
       saveState();
       renderAll();
-
       activeController = new AbortController();
-      sendBtn.textContent = "Stop";
-      sendBtn.classList.add("stop");
-
+      sendBtn.textContent = "Stop"; sendBtn.classList.add("stop");
       try {
         const data = await callNova(thread.messages.slice(0, -1), activeController.signal);
         pending.content = data.reply || data.text || "No response text returned.";
       } catch (err) {
         pending.content = err.name === "AbortError" ? "Generation stopped." : `Error: ${err.message}`;
       } finally {
-        activeController = null;
-        sendBtn.textContent = "Send";
-        sendBtn.classList.remove("stop");
-        saveState();
-        renderAll();
+        activeController = null; sendBtn.textContent = "Send"; sendBtn.classList.remove("stop"); saveState(); renderAll();
       }
     }
 
@@ -1416,136 +1133,54 @@
       e.preventDefault();
       const val = nameInput.value.trim().slice(0, 40);
       if (!val) return;
-      userName = val;
-      localStorage.setItem(NAME_KEY, userName);
-      nameOverlay.classList.remove("show");
-      renderAll();
+      userName = val; localStorage.setItem(NAME_KEY, userName); nameOverlay.classList.remove("show"); renderAll();
     };
     cancelNameBtn.onclick = () => nameOverlay.classList.remove("show");
     document.getElementById("editNameBtn").onclick = () => openNameModal(Boolean(userName));
 
-    document.getElementById("openVoiceBtn").onclick = () => {
-      slideIndex = Math.max(0, VOICE_PRESETS.findIndex(v => v.id === selectedVoiceId));
-      voiceStatus.textContent = "";
-      renderVoiceSlides();
-      voiceOverlay.classList.add("show");
-    };
-    document.getElementById("closeVoiceModalBtn").onclick = () => {
-      stopSpeech();
-      voiceOverlay.classList.remove("show");
-    };
-    voiceOverlay.onclick = (e) => {
-      if (e.target === voiceOverlay) {
-        stopSpeech();
-        voiceOverlay.classList.remove("show");
-      }
-    };
+    document.getElementById("openVoiceBtn").onclick = () => { slideIndex = Math.max(0, VOICE_PRESETS.findIndex(v => v.id === selectedVoiceId)); voiceStatus.textContent = ""; renderVoiceSlides(); voiceOverlay.classList.add("show"); };
+    document.getElementById("closeVoiceModalBtn").onclick = () => { stopSpeech(); voiceOverlay.classList.remove("show"); };
+    voiceOverlay.onclick = (e) => { if (e.target === voiceOverlay) { stopSpeech(); voiceOverlay.classList.remove("show"); } };
     document.getElementById("prevVoiceBtn").onclick = () => goToSlide(slideIndex - 1);
     document.getElementById("nextVoiceBtn").onclick = () => goToSlide(slideIndex + 1);
-    chooseVoiceBtn.onclick = () => {
-      selectedVoiceId = VOICE_PRESETS[slideIndex].id;
-      localStorage.setItem(VOICE_KEY, selectedVoiceId);
-      updateVoiceLabel();
-      updateVoiceModalButtons();
-      voiceStatus.textContent = `${VOICE_PRESETS[slideIndex].name} set as Nova's voice.`;
-    };
+    chooseVoiceBtn.onclick = () => { selectedVoiceId = VOICE_PRESETS[slideIndex].id; localStorage.setItem(VOICE_KEY, selectedVoiceId); updateVoiceLabel(); updateVoiceModalButtons(); voiceStatus.textContent = `${VOICE_PRESETS[slideIndex].name} set as Nova's voice.`; };
 
-    voiceTrack.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      dragPointerId = e.pointerId;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      dragDeltaX = 0;
-      isSwiping = false;
-    });
-
+    voiceTrack.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button !== 0) return; dragPointerId = e.pointerId; dragStartX = e.clientX; dragStartY = e.clientY; dragDeltaX = 0; isSwiping = false; });
     voiceTrack.addEventListener("pointermove", (e) => {
       if (e.pointerId !== dragPointerId) return;
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
-
+      const dx = e.clientX - dragStartX; const dy = e.clientY - dragStartY;
       if (!isSwiping) {
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-          isSwiping = true;
-          suppressNextClick = true;
-          voiceTrack.classList.add("dragging");
-          try { voiceTrack.setPointerCapture(e.pointerId); } catch {}
-        } else {
-          return;
-        }
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) { isSwiping = true; suppressNextClick = true; voiceTrack.classList.add("dragging"); try { voiceTrack.setPointerCapture(e.pointerId); } catch {} }
+        else return;
       }
-
-      dragDeltaX = dx;
-      setTrackOffset(dx);
+      dragDeltaX = dx; setTrackOffset(dx);
     });
-
     function finishPointerSwipe(e) {
-      if (e.pointerId !== dragPointerId) return;
-      dragPointerId = null;
-      if (voiceTrack.hasPointerCapture?.(e.pointerId)) {
-        try { voiceTrack.releasePointerCapture(e.pointerId); } catch {}
-      }
+      if (e.pointerId !== dragPointerId) return; dragPointerId = null;
+      if (voiceTrack.hasPointerCapture?.(e.pointerId)) { try { voiceTrack.releasePointerCapture(e.pointerId); } catch {} }
       voiceTrack.classList.remove("dragging");
-
       if (!isSwiping) return;
-      const delta = dragDeltaX;
-      isSwiping = false;
-      dragDeltaX = 0;
-
-      if (delta <= -SWIPE_THRESHOLD) {
-        goToSlide(slideIndex + 1);
-      } else if (delta >= SWIPE_THRESHOLD) {
-        goToSlide(slideIndex - 1);
-      } else {
-        setTrackOffset(0);
-      }
+      const delta = dragDeltaX; isSwiping = false; dragDeltaX = 0;
+      if (delta <= -SWIPE_THRESHOLD) goToSlide(slideIndex + 1);
+      else if (delta >= SWIPE_THRESHOLD) goToSlide(slideIndex - 1);
+      else setTrackOffset(0);
       setTimeout(() => { suppressNextClick = false; }, 0);
     }
-
     voiceTrack.addEventListener("pointerup", finishPointerSwipe);
     voiceTrack.addEventListener("pointercancel", finishPointerSwipe);
-
-    voiceTrack.addEventListener("click", (e) => {
-      if (!suppressNextClick) return;
-      e.preventDefault();
-      e.stopPropagation();
-      suppressNextClick = false;
-    }, true);
+    voiceTrack.addEventListener("click", (e) => { if (!suppressNextClick) return; e.preventDefault(); e.stopPropagation(); suppressNextClick = false; }, true);
 
     document.addEventListener("keydown", (e) => {
       if (!voiceOverlay.classList.contains("show")) return;
       if (e.key === "ArrowLeft") goToSlide(slideIndex - 1);
       else if (e.key === "ArrowRight") goToSlide(slideIndex + 1);
-      else if (e.key === "Escape") {
-        stopSpeech();
-        voiceOverlay.classList.remove("show");
-      }
+      else if (e.key === "Escape") { stopSpeech(); voiceOverlay.classList.remove("show"); }
     });
-
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.onvoiceschanged = () => updateVoiceModalButtons();
-    }
+    if ("speechSynthesis" in window) window.speechSynthesis.onvoiceschanged = () => updateVoiceModalButtons();
 
     activeTitle.onclick = () => renameThread(getActiveThread());
-    document.getElementById("newChatBtn").onclick = () => {
-      stopSpeech(true);
-      const next = createThread();
-      state.threads.unshift(next);
-      state.activeId = next.id;
-      saveState();
-      renderAll();
-      if (window.innerWidth <= 820) closeSidebar();
-    };
-    document.getElementById("clearChatBtn").onclick = () => {
-      stopSpeech(true);
-      const t = getActiveThread();
-      t.messages = [];
-      t.title = "New chat";
-      t.titleLocked = false;
-      t.titleGenerated = false;
-      saveState();
-      renderAll();
-    };
+    document.getElementById("newChatBtn").onclick = () => { stopSpeech(true); const next = createThread(); state.threads.unshift(next); state.activeId = next.id; saveState(); renderAll(); if (window.innerWidth <= 820) closeSidebar(); };
+    document.getElementById("clearChatBtn").onclick = () => { stopSpeech(true); const t = getActiveThread(); t.messages = []; t.title = "New chat"; t.titleLocked = false; t.titleGenerated = false; saveState(); renderAll(); };
     document.getElementById("openSidebarBtn").onclick = openSidebar;
     document.getElementById("reopenSidebarBtn").onclick = openSidebar;
     document.getElementById("closeSidebarBtn").onclick = closeSidebar;
@@ -1553,8 +1188,7 @@
 
     document.getElementById("themeBtn").onclick = () => {
       const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem(THEME_KEY, next);
+      document.documentElement.dataset.theme = next; localStorage.setItem(THEME_KEY, next);
     };
 
     document.getElementById("attachBtn").onclick = () => fileInput.click();
@@ -1562,12 +1196,7 @@
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
-        stagedImage = { name: file.name, dataUrl: reader.result };
-        stagedImg.src = reader.result;
-        stagedName.textContent = file.name;
-        stagedRow.classList.add("show");
-      };
+      reader.onload = () => { stagedImage = { name: file.name, dataUrl: reader.result }; stagedImg.src = reader.result; stagedName.textContent = file.name; stagedRow.classList.add("show"); };
       reader.readAsDataURL(file);
     };
     document.getElementById("removeAttachBtn").onclick = clearStagedImage;
@@ -1575,31 +1204,13 @@
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const voiceBtn = document.getElementById("voiceBtn");
     if (SpeechRecognition) {
-      voiceBtn.onclick = () => {
-        const rec = new SpeechRecognition();
-        rec.lang = "en-US";
-        rec.onresult = (e) => { promptInput.value = (promptInput.value + " " + e.results[0][0].transcript).trim(); autoResize(); };
-        rec.start();
-      };
+      voiceBtn.onclick = () => { const rec = new SpeechRecognition(); rec.lang = "en-US"; rec.onresult = (e) => { promptInput.value = (promptInput.value + " " + e.results[0][0].transcript).trim(); autoResize(); }; rec.start(); };
     } else voiceBtn.style.display = "none";
 
-    chipsBar.onclick = (e) => {
-      const chip = e.target.closest(".chip");
-      if (!chip) return;
-      promptInput.value = chip.dataset.prompt;
-      promptInput.focus();
-      autoResize();
-    };
-
+    chipsBar.onclick = (e) => { const chip = e.target.closest(".chip"); if (!chip) return; promptInput.value = chip.dataset.prompt; promptInput.focus(); autoResize(); };
     promptInput.addEventListener("input", autoResize);
-    promptInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); composerForm.requestSubmit(); }
-    });
-    composerForm.onsubmit = (e) => {
-      e.preventDefault();
-      if (activeController) return activeController.abort();
-      sendMessage(promptInput.value);
-    };
+    promptInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); composerForm.requestSubmit(); } });
+    composerForm.onsubmit = (e) => { e.preventDefault(); if (activeController) return activeController.abort(); sendMessage(promptInput.value); };
 
     const savedTheme = localStorage.getItem(THEME_KEY);
     if (savedTheme) document.documentElement.dataset.theme = savedTheme;
