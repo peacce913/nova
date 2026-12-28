@@ -750,7 +750,6 @@
       if ("speechSynthesis" in window) {
         try {
           window.speechSynthesis.cancel();
-          if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
         } catch {}
       }
       speakingTarget = null;
@@ -776,41 +775,55 @@
       updateVoiceModalButtons();
       updateListenButtonsInDOM();
 
-      setTimeout(() => {
-        const utter = new SpeechSynthesisUtterance(cleaned);
-        const sysVoice = pickSystemVoice(preset);
-        if (sysVoice) { utter.voice = sysVoice; utter.lang = sysVoice.lang || "en-US"; }
-        else { utter.lang = "en-US"; }
-        utter.rate = preset.rate;
-        utter.pitch = preset.pitch;
-        utter.volume = 1;
+      const utter = new SpeechSynthesisUtterance(cleaned);
+      const sysVoice = pickSystemVoice(preset);
+      if (sysVoice) {
+        utter.voice = sysVoice;
+        utter.lang = sysVoice.lang || "en-US";
+      } else {
+        utter.lang = "en-US";
+      }
+      utter.rate = preset.rate;
+      utter.pitch = preset.pitch;
+      utter.volume = 1;
 
-        let started = false;
-        utter.onstart = () => { started = true; voiceStatus.textContent = `Playing ${preset.name}...`; };
-        utter.onend = () => {
-          clearTimeout(speechTimer);
-          if (speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
-            speakingTarget = null; voiceStatus.textContent = ""; updateVoiceModalButtons(); updateListenButtonsInDOM();
-          }
-        };
-        utter.onerror = (e) => {
-          clearTimeout(speechTimer);
-          if (e && e.error === "interrupted") return;
-          speakingTarget = null; playFallbackChime(preset); updateVoiceModalButtons(); updateListenButtonsInDOM();
-        };
-
-        try {
-          if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
-          window.speechSynthesis.speak(utter);
-          speechTimer = setTimeout(() => {
-            if (!started && speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
-              playFallbackChime(preset);
-            }
-          }, 1600);
-        } catch {
-          speakingTarget = null; playFallbackChime(preset); updateVoiceModalButtons(); updateListenButtonsInDOM();
+      let started = false;
+      utter.onstart = () => {
+        started = true;
+        clearTimeout(speechTimer);
+        voiceStatus.textContent = `Playing ${preset.name}...`;
+      };
+      utter.onend = () => {
+        clearTimeout(speechTimer);
+        if (speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
+          speakingTarget = null;
+          voiceStatus.textContent = "";
+          updateVoiceModalButtons();
+          updateListenButtonsInDOM();
         }
-      }, 60);
+      };
+      utter.onerror = (e) => {
+        clearTimeout(speechTimer);
+        if (e && (e.error === "canceled" || e.error === "interrupted")) return;
+        speakingTarget = null;
+        if (!started) playFallbackChime(preset);
+        updateVoiceModalButtons();
+        updateListenButtonsInDOM();
+      };
+
+      try {
+        window.speechSynthesis.speak(utter);
+        speechTimer = setTimeout(() => {
+          if (!started && speakingTarget && speakingTarget.kind === target.kind && speakingTarget.id === target.id) {
+            if (!getAvailableVoices().length) playFallbackChime(preset);
+          }
+        }, 1200);
+      } catch {
+        speakingTarget = null;
+        playFallbackChime(preset);
+        updateVoiceModalButtons();
+        updateListenButtonsInDOM();
+      }
     }
 
     function updateVoiceLabel() { activeVoiceLabel.textContent = getPresetById(selectedVoiceId).name; }
@@ -838,7 +851,10 @@
         </div>
       `).join("");
       voiceTrack.querySelectorAll(".voice-play-btn").forEach(btn => {
-        btn.onclick = () => { const preset = getPresetById(btn.dataset.voiceId); speakText(preset.sample, preset, { kind: "preview", id: preset.id }); };
+        btn.onclick = () => {
+          const preset = getPresetById(btn.dataset.voiceId);
+          speakText(preset.sample, preset, { kind: "preview", id: preset.id });
+        };
       });
       voiceDots.innerHTML = VOICE_PRESETS.map((v, i) => `<button class="voice-dot ${i === slideIndex ? "active" : ""}" type="button" aria-label="Go to ${escapeHtml(v.name)}"></button>`).join("");
       voiceDots.querySelectorAll(".voice-dot").forEach((dot, i) => { dot.onclick = () => goToSlide(i); });
@@ -1138,20 +1154,36 @@
     cancelNameBtn.onclick = () => nameOverlay.classList.remove("show");
     document.getElementById("editNameBtn").onclick = () => openNameModal(Boolean(userName));
 
-    document.getElementById("openVoiceBtn").onclick = () => { slideIndex = Math.max(0, VOICE_PRESETS.findIndex(v => v.id === selectedVoiceId)); voiceStatus.textContent = ""; renderVoiceSlides(); voiceOverlay.classList.add("show"); };
+    document.getElementById("openVoiceBtn").onclick = () => {
+      slideIndex = Math.max(0, VOICE_PRESETS.findIndex(v => v.id === selectedVoiceId));
+      voiceStatus.textContent = "";
+      renderVoiceSlides();
+      voiceOverlay.classList.add("show");
+    };
     document.getElementById("closeVoiceModalBtn").onclick = () => { stopSpeech(); voiceOverlay.classList.remove("show"); };
     voiceOverlay.onclick = (e) => { if (e.target === voiceOverlay) { stopSpeech(); voiceOverlay.classList.remove("show"); } };
     document.getElementById("prevVoiceBtn").onclick = () => goToSlide(slideIndex - 1);
     document.getElementById("nextVoiceBtn").onclick = () => goToSlide(slideIndex + 1);
-    chooseVoiceBtn.onclick = () => { selectedVoiceId = VOICE_PRESETS[slideIndex].id; localStorage.setItem(VOICE_KEY, selectedVoiceId); updateVoiceLabel(); updateVoiceModalButtons(); voiceStatus.textContent = `${VOICE_PRESETS[slideIndex].name} set as Nova's voice.`; };
+    chooseVoiceBtn.onclick = () => {
+      selectedVoiceId = VOICE_PRESETS[slideIndex].id;
+      localStorage.setItem(VOICE_KEY, selectedVoiceId);
+      updateVoiceLabel();
+      updateVoiceModalButtons();
+      voiceStatus.textContent = `${VOICE_PRESETS[slideIndex].name} set as Nova's voice.`;
+    };
 
-    voiceTrack.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button !== 0) return; dragPointerId = e.pointerId; dragStartX = e.clientX; dragStartY = e.clientY; dragDeltaX = 0; isSwiping = false; });
+    voiceTrack.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      dragPointerId = e.pointerId; dragStartX = e.clientX; dragStartY = e.clientY; dragDeltaX = 0; isSwiping = false;
+    });
     voiceTrack.addEventListener("pointermove", (e) => {
       if (e.pointerId !== dragPointerId) return;
       const dx = e.clientX - dragStartX; const dy = e.clientY - dragStartY;
       if (!isSwiping) {
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) { isSwiping = true; suppressNextClick = true; voiceTrack.classList.add("dragging"); try { voiceTrack.setPointerCapture(e.pointerId); } catch {} }
-        else return;
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          isSwiping = true; suppressNextClick = true; voiceTrack.classList.add("dragging");
+          try { voiceTrack.setPointerCapture(e.pointerId); } catch {}
+        } else return;
       }
       dragDeltaX = dx; setTrackOffset(dx);
     });
@@ -1176,7 +1208,13 @@
       else if (e.key === "ArrowRight") goToSlide(slideIndex + 1);
       else if (e.key === "Escape") { stopSpeech(); voiceOverlay.classList.remove("show"); }
     });
-    if ("speechSynthesis" in window) window.speechSynthesis.onvoiceschanged = () => updateVoiceModalButtons();
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        updateVoiceLabel();
+        updateVoiceModalButtons();
+      };
+    }
 
     activeTitle.onclick = () => renameThread(getActiveThread());
     document.getElementById("newChatBtn").onclick = () => { stopSpeech(true); const next = createThread(); state.threads.unshift(next); state.activeId = next.id; saveState(); renderAll(); if (window.innerWidth <= 820) closeSidebar(); };
